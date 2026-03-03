@@ -5,7 +5,7 @@ import { whatsappManager } from "./whatsapp";
 import { startReminderCron } from "./cron";
 import {
   insertCarTypeSchema, insertServiceSchema, insertServiceFieldSchema,
-  insertCustomerSchema, insertVisitSchema, insertMessageTemplateSchema,
+  insertCustomerSchema, insertCustomerCarSchema, insertVisitSchema, insertMessageTemplateSchema,
 } from "@shared/schema";
 
 export async function registerRoutes(
@@ -78,17 +78,15 @@ export async function registerRoutes(
   });
   app.post("/api/customers", async (req, res) => {
     const body = { ...req.body };
-
-    if (typeof body.carTypeId === "string" && body.carTypeId.startsWith("__new__:")) {
-      const newName = body.carTypeId.replace("__new__:", "").trim();
-      if (newName) {
-        const existing = (await storage.getCarTypes()).find(
-          (c) => c.name.trim().toLowerCase() === newName.toLowerCase()
-        );
-        body.carTypeId = existing ? existing.id : (await storage.createCarType({ name: newName })).id;
+    if (body.phone) {
+      const countryCode = await storage.getSetting("country_code") || "967";
+      let phone = body.phone.trim().replace(/[^0-9]/g, "");
+      if (!phone.startsWith(countryCode)) {
+        phone = phone.replace(/^0+/, "");
+        phone = countryCode + phone;
       }
+      body.phone = phone;
     }
-
     const parsed = insertCustomerSchema.safeParse(body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.message });
     res.json(await storage.createCustomer(parsed.data));
@@ -101,11 +99,39 @@ export async function registerRoutes(
     res.json({ success: true });
   });
 
+  app.get("/api/customer-cars", async (_req, res) => {
+    res.json(await storage.getAllCustomerCars());
+  });
+  app.get("/api/customer-cars/:customerId", async (req, res) => {
+    res.json(await storage.getCustomerCars(req.params.customerId));
+  });
+  app.post("/api/customer-cars", async (req, res) => {
+    const body = { ...req.body };
+    if (typeof body.carTypeId === "string" && body.carTypeId.startsWith("__new__:")) {
+      const newName = body.carTypeId.replace("__new__:", "").trim();
+      if (newName) {
+        const existing = (await storage.getCarTypes()).find(
+          (c) => c.name.trim().toLowerCase() === newName.toLowerCase()
+        );
+        body.carTypeId = existing ? existing.id : (await storage.createCarType({ name: newName })).id;
+      }
+    }
+    const parsed = insertCustomerCarSchema.safeParse(body);
+    if (!parsed.success) return res.status(400).json({ message: parsed.error.message });
+    res.json(await storage.createCustomerCar(parsed.data));
+  });
+  app.patch("/api/customer-cars/:id", async (req, res) => {
+    res.json(await storage.updateCustomerCar(req.params.id, req.body));
+  });
+
   app.get("/api/visits", async (_req, res) => {
     res.json(await storage.getVisits());
   });
   app.get("/api/visits/customer/:customerId", async (req, res) => {
     res.json(await storage.getVisitsByCustomer(req.params.customerId));
+  });
+  app.get("/api/visits/car/:carId", async (req, res) => {
+    res.json(await storage.getVisitsByCar(req.params.carId));
   });
   app.post("/api/visits", async (req, res) => {
     const body = { ...req.body };
@@ -115,10 +141,45 @@ export async function registerRoutes(
     }
 
     const service = body.serviceId ? await storage.getService(body.serviceId) : null;
+
+    if (body.carId && body.mileageAtVisit) {
+      await storage.updateCustomerCar(body.carId, { currentMileage: body.mileageAtVisit });
+    }
+
     if (service && !body.nextReminderDate) {
-      const reminderDate = new Date();
-      reminderDate.setMonth(reminderDate.getMonth() + service.reminderMonths);
-      body.nextReminderDate = reminderDate.toISOString().split("T")[0];
+      let reminderDate: Date;
+      const currentMileage = body.mileageAtVisit ? Number(body.mileageAtVisit) : 0;
+      if (body.carId && currentMileage > 0) {
+        const carVisits = await storage.getVisitsByCar(body.carId);
+        const visitsWithMileage = carVisits
+          .filter(v => v.mileageAtVisit && v.mileageAtVisit > 0)
+          .sort((a, b) => (a.serviceDate > b.serviceDate ? 1 : -1));
+
+        let dailyKm = 0;
+        if (visitsWithMileage.length > 0) {
+          const oldest = visitsWithMileage[0];
+          const oldestMileage = oldest.mileageAtVisit || 0;
+          const totalKm = currentMileage - oldestMileage;
+          const daysBetween = Math.max(1, Math.floor(
+            (new Date().getTime() - new Date(oldest.serviceDate).getTime()) / (1000 * 60 * 60 * 24)
+          ));
+          dailyKm = totalKm > 0 ? totalKm / daysBetween : 0;
+        }
+
+        if (dailyKm > 0) {
+          const daysUntilNextService = Math.floor(service.reminderKm / dailyKm);
+          const predictedDays = Math.min(daysUntilNextService, service.reminderMonths * 30);
+          reminderDate = new Date();
+          reminderDate.setDate(reminderDate.getDate() + Math.max(1, predictedDays));
+        } else {
+          reminderDate = new Date();
+          reminderDate.setMonth(reminderDate.getMonth() + service.reminderMonths);
+        }
+      } else {
+        reminderDate = new Date();
+        reminderDate.setMonth(reminderDate.getMonth() + service.reminderMonths);
+      }
+      body.nextReminderDate = reminderDate!.toISOString().split("T")[0];
     }
     if (!body.nextReminderDate) {
       const reminderDate = new Date();
@@ -126,16 +187,22 @@ export async function registerRoutes(
       body.nextReminderDate = reminderDate.toISOString().split("T")[0];
     }
 
-    if (service && body.currentMileage) {
-      body.nextReminderMileage = body.currentMileage + service.reminderKm;
-      delete body.currentMileage;
-    } else {
-      delete body.currentMileage;
+    if (service && body.mileageAtVisit) {
+      body.nextReminderMileage = body.mileageAtVisit + service.reminderKm;
     }
 
     const parsed = insertVisitSchema.safeParse(body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.message });
     res.json(await storage.createVisit(parsed.data));
+  });
+
+  app.get("/api/settings/:key", async (req, res) => {
+    const value = await storage.getSetting(req.params.key);
+    res.json({ value: value || null });
+  });
+  app.put("/api/settings/:key", async (req, res) => {
+    await storage.setSetting(req.params.key, req.body.value);
+    res.json({ success: true });
   });
 
   app.get("/api/message-templates", async (_req, res) => {
@@ -176,6 +243,7 @@ export async function registerRoutes(
       const allCustomers = await storage.getCustomers();
       const allServices = await storage.getServices();
       const carTypes = await storage.getCarTypes();
+      const allCars = await storage.getAllCustomerCars();
       const template = await storage.getDefaultTemplate();
       const defaultMsg = "مرحباً [اسم_العميل]، حان موعد صيانة سيارتك [نوع_السيارة] ([اسم_الخدمة]). نتشرف بزيارتكم!";
       const messageTemplate = template?.template || defaultMsg;
@@ -185,13 +253,14 @@ export async function registerRoutes(
         const customer = allCustomers.find(c => c.id === visit.customerId);
         if (!customer) continue;
         const service = allServices.find(s => s.id === visit.serviceId);
-        const carType = carTypes.find(c => c.id === customer.carTypeId);
+        const car = allCars.find(c => c.id === visit.carId);
+        const carType = car ? carTypes.find(c => c.id === car.carTypeId) : undefined;
 
         let msg = messageTemplate;
         msg = msg.replace(/\[اسم_العميل\]/g, customer.name);
         msg = msg.replace(/\[نوع_السيارة\]/g, carType?.name || "");
-        msg = msg.replace(/\[رقم_اللوحة\]/g, customer.plateNumber);
-        msg = msg.replace(/\[الممشى\]/g, customer.currentMileage.toString());
+        msg = msg.replace(/\[رقم_اللوحة\]/g, car?.plateNumber || "");
+        msg = msg.replace(/\[الممشى\]/g, (car?.currentMileage || 0).toString());
         msg = msg.replace(/\[اسم_الخدمة\]/g, service?.name || "");
 
         const success = await whatsappManager.sendMessage(customer.phone, msg);

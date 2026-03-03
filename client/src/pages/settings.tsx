@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FaCogs, FaPlus, FaTrash, FaEdit, FaWrench, FaSave, FaTimes, FaListUl, FaCarSide } from "react-icons/fa";
+import { FaCogs, FaPlus, FaTrash, FaEdit, FaWrench, FaSave, FaTimes, FaListUl, FaCarSide, FaMoneyBillAlt } from "react-icons/fa";
 import { Trash2, X, Plus, GripVertical } from "lucide-react";
 import type { Service, ServiceField, CarType } from "@shared/schema";
 
@@ -37,6 +37,9 @@ export default function SettingsPage() {
   const [serviceIcon, setServiceIcon] = useState("wrench");
   const [reminderMonths, setReminderMonths] = useState(3);
   const [reminderKm, setReminderKm] = useState(5000);
+  const [priceMode, setPriceMode] = useState<string>("hidden");
+  const [priceOptions, setPriceOptions] = useState<string[]>([]);
+  const [newPriceOption, setNewPriceOption] = useState("");
 
   const [newFieldForService, setNewFieldForService] = useState<string | null>(null);
   const [fieldLabel, setFieldLabel] = useState("");
@@ -44,6 +47,8 @@ export default function SettingsPage() {
   const [fieldRequired, setFieldRequired] = useState(false);
   const [fieldOptions, setFieldOptions] = useState<string[]>([]);
   const [newOption, setNewOption] = useState("");
+  const [fieldValMin, setFieldValMin] = useState("");
+  const [fieldValMax, setFieldValMax] = useState("");
 
   const [newCarType, setNewCarType] = useState("");
 
@@ -121,6 +126,9 @@ export default function SettingsPage() {
     setServiceIcon("wrench");
     setReminderMonths(3);
     setReminderKm(5000);
+    setPriceMode("hidden");
+    setPriceOptions([]);
+    setNewPriceOption("");
   }
 
   function resetFieldForm() {
@@ -130,6 +138,8 @@ export default function SettingsPage() {
     setFieldRequired(false);
     setFieldOptions([]);
     setNewOption("");
+    setFieldValMin("");
+    setFieldValMax("");
   }
 
   function startEditService(svc: Service) {
@@ -138,11 +148,13 @@ export default function SettingsPage() {
     setServiceIcon(svc.icon);
     setReminderMonths(svc.reminderMonths);
     setReminderKm(svc.reminderKm);
+    setPriceMode(svc.priceMode || "hidden");
+    setPriceOptions((svc.priceOptions as string[]) || []);
     setNewService(false);
   }
 
   function handleSaveService() {
-    const data = { name: serviceName, icon: serviceIcon, reminderMonths, reminderKm };
+    const data = { name: serviceName, icon: serviceIcon, reminderMonths, reminderKm, priceMode, priceOptions: priceMode === "options" ? priceOptions : [] };
     if (editingService) {
       updateServiceMutation.mutate({ id: editingService, data });
     } else {
@@ -151,12 +163,18 @@ export default function SettingsPage() {
   }
 
   function handleSaveField(serviceId: string) {
+    const validation: Record<string, number> = {};
+    if (fieldType === "number") {
+      if (fieldValMin !== "") validation.min = Number(fieldValMin);
+      if (fieldValMax !== "") validation.max = Number(fieldValMax);
+    }
     createFieldMutation.mutate({
       serviceId,
       label: fieldLabel,
       fieldType,
       required: fieldRequired,
       options: fieldType === "dropdown" ? fieldOptions : [],
+      validation,
       sortOrder: (allFields?.filter(f => f.serviceId === serviceId).length || 0),
     });
   }
@@ -166,6 +184,14 @@ export default function SettingsPage() {
     if (v && !fieldOptions.includes(v)) {
       setFieldOptions([...fieldOptions, v]);
       setNewOption("");
+    }
+  }
+
+  function addPriceOption() {
+    const v = newPriceOption.trim();
+    if (v && !priceOptions.includes(v)) {
+      setPriceOptions([...priceOptions, v]);
+      setNewPriceOption("");
     }
   }
 
@@ -207,9 +233,7 @@ export default function SettingsPage() {
               <div className="space-y-2">
                 <Label>الأيقونة</Label>
                 <Select value={serviceIcon} onValueChange={setServiceIcon}>
-                  <SelectTrigger data-testid="select-service-icon">
-                    <SelectValue />
-                  </SelectTrigger>
+                  <SelectTrigger data-testid="select-service-icon"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ICON_OPTIONS.map(opt => (
                       <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
@@ -226,6 +250,45 @@ export default function SettingsPage() {
                 <Input type="number" value={reminderKm} onChange={e => setReminderKm(Number(e.target.value))} data-testid="input-reminder-km" />
               </div>
             </div>
+
+            <div className="p-3 rounded-lg border space-y-3" style={{ borderColor: "#E67E2240" }}>
+              <Label className="text-sm flex items-center gap-1 font-bold" style={{ color: "#D35400" }}>
+                <FaMoneyBillAlt className="w-3 h-3" />
+                إعدادات السعر / الفاتورة
+              </Label>
+              <Select value={priceMode} onValueChange={setPriceMode}>
+                <SelectTrigger data-testid="select-price-mode"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="hidden">مخفي (بدون حقل سعر)</SelectItem>
+                  <SelectItem value="text">حقل نصي حر (إدخال يدوي)</SelectItem>
+                  <SelectItem value="options">قائمة أسعار محددة</SelectItem>
+                </SelectContent>
+              </Select>
+              {priceMode === "options" && (
+                <div className="space-y-2">
+                  <Label className="text-xs">خيارات الأسعار</Label>
+                  <div className="flex gap-2">
+                    <Input value={newPriceOption} onChange={e => setNewPriceOption(e.target.value)} placeholder="مثال: 150" className="h-9" data-testid="input-price-option"
+                      onKeyDown={e => e.key === "Enter" && (e.preventDefault(), addPriceOption())}
+                    />
+                    <Button type="button" size="sm" onClick={addPriceOption} className="h-9 text-white" style={{ background: "#D35400" }} data-testid="button-add-price-option">
+                      <Plus className="w-3 h-3" />
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {priceOptions.map((opt, i) => (
+                      <Badge key={i} variant="secondary" className="gap-1 text-xs">
+                        {opt}
+                        <button onClick={() => setPriceOptions(priceOptions.filter((_, j) => j !== i))} className="hover:text-destructive">
+                          <X className="w-2.5 h-2.5" />
+                        </button>
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
             <div className="flex gap-2">
               <Button onClick={handleSaveService} disabled={!serviceName.trim() || createServiceMutation.isPending || updateServiceMutation.isPending} className="text-white" style={{ background: "#004A99" }} data-testid="button-save-service">
                 <FaSave className="w-3 h-3 ml-2" />
@@ -248,6 +311,7 @@ export default function SettingsPage() {
         <div className="space-y-4">
           {services?.sort((a, b) => a.sortOrder - b.sortOrder).map(svc => {
             const fields = allFields?.filter(f => f.serviceId === svc.id) || [];
+            const pmLabel = svc.priceMode === "text" ? "إدخال يدوي" : svc.priceMode === "options" ? "قائمة أسعار" : "مخفي";
             return (
               <Card key={svc.id} className={`animate-slideUp transition-all duration-200 ${!svc.isActive ? "opacity-60" : ""}`} data-testid={`service-card-${svc.id}`}>
                 <CardHeader className="py-3 px-4">
@@ -260,6 +324,8 @@ export default function SettingsPage() {
                         <CardTitle className="text-sm font-bold">{svc.name}</CardTitle>
                         <p className="text-xs text-muted-foreground">
                           تذكير: كل {svc.reminderMonths} أشهر أو {svc.reminderKm.toLocaleString()} كم
+                          <span className="mx-1">•</span>
+                          <span style={{ color: "#D35400" }}>السعر: {pmLabel}</span>
                         </p>
                       </div>
                     </div>
@@ -286,21 +352,29 @@ export default function SettingsPage() {
                         حقل جديد
                       </Button>
                     </div>
-                    {fields.sort((a, b) => a.sortOrder - b.sortOrder).map(field => (
-                      <div key={field.id} className="flex items-center justify-between p-2 rounded-md bg-muted/50 text-sm" data-testid={`field-row-${field.id}`}>
-                        <div className="flex items-center gap-2">
-                          <GripVertical className="w-3 h-3 text-muted-foreground" />
-                          <span className="font-medium">{field.label}</span>
-                          <Badge variant="secondary" className="text-xs">
-                            {field.fieldType === "text" ? "نصي" : field.fieldType === "number" ? "رقمي" : "قائمة"}
-                          </Badge>
-                          {field.required && <Badge variant="outline" className="text-xs" style={{ borderColor: "#D35400", color: "#D35400" }}>مطلوب</Badge>}
+                    {fields.sort((a, b) => a.sortOrder - b.sortOrder).map(field => {
+                      const val = (field.validation as any) || {};
+                      return (
+                        <div key={field.id} className="flex items-center justify-between p-2 rounded-md bg-muted/50 text-sm" data-testid={`field-row-${field.id}`}>
+                          <div className="flex items-center gap-2">
+                            <GripVertical className="w-3 h-3 text-muted-foreground" />
+                            <span className="font-medium">{field.label}</span>
+                            <Badge variant="secondary" className="text-xs">
+                              {field.fieldType === "text" ? "نصي" : field.fieldType === "number" ? "رقمي" : "قائمة"}
+                            </Badge>
+                            {field.required && <Badge variant="outline" className="text-xs" style={{ borderColor: "#D35400", color: "#D35400" }}>مطلوب</Badge>}
+                            {field.fieldType === "number" && (val.min !== undefined || val.max !== undefined) && (
+                              <Badge variant="outline" className="text-xs" style={{ borderColor: "#2E86C1", color: "#2E86C1" }}>
+                                {val.min !== undefined && val.max !== undefined ? `${val.min}-${val.max}` : val.min !== undefined ? `≥${val.min}` : `≤${val.max}`}
+                              </Badge>
+                            )}
+                          </div>
+                          <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => deleteFieldMutation.mutate(field.id)} data-testid={`button-delete-field-${field.id}`}>
+                            <Trash2 className="w-3 h-3" style={{ color: "#D35400" }} />
+                          </Button>
                         </div>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => deleteFieldMutation.mutate(field.id)} data-testid={`button-delete-field-${field.id}`}>
-                          <Trash2 className="w-3 h-3" style={{ color: "#D35400" }} />
-                        </Button>
-                      </div>
-                    ))}
+                      );
+                    })}
                     {newFieldForService === svc.id && (
                       <div className="p-3 rounded-lg border-2 space-y-3 animate-slideUp" style={{ borderColor: "#2E86C1" }}>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -311,9 +385,7 @@ export default function SettingsPage() {
                           <div className="space-y-1">
                             <Label className="text-xs">نوع الحقل</Label>
                             <Select value={fieldType} onValueChange={v => { setFieldType(v); if (v !== "dropdown") setFieldOptions([]); }}>
-                              <SelectTrigger className="h-9" data-testid="select-field-type">
-                                <SelectValue />
-                              </SelectTrigger>
+                              <SelectTrigger className="h-9" data-testid="select-field-type"><SelectValue /></SelectTrigger>
                               <SelectContent>
                                 <SelectItem value="text">نصي (Text)</SelectItem>
                                 <SelectItem value="number">رقمي (Number)</SelectItem>
@@ -329,6 +401,18 @@ export default function SettingsPage() {
                             </div>
                           </div>
                         </div>
+                        {fieldType === "number" && (
+                          <div className="grid grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                              <Label className="text-xs">الحد الأدنى (min)</Label>
+                              <Input type="number" value={fieldValMin} onChange={e => setFieldValMin(e.target.value)} placeholder="مثال: 1" className="h-9" data-testid="input-field-min" />
+                            </div>
+                            <div className="space-y-1">
+                              <Label className="text-xs">الحد الأقصى (max)</Label>
+                              <Input type="number" value={fieldValMax} onChange={e => setFieldValMax(e.target.value)} placeholder="مثال: 12" className="h-9" data-testid="input-field-max" />
+                            </div>
+                          </div>
+                        )}
                         {fieldType === "dropdown" && (
                           <div className="space-y-2">
                             <Label className="text-xs">خيارات القائمة</Label>
@@ -336,7 +420,7 @@ export default function SettingsPage() {
                               <Input value={newOption} onChange={e => setNewOption(e.target.value)} placeholder="أضف خيار..." className="h-9" data-testid="input-field-option"
                                 onKeyDown={e => e.key === "Enter" && (e.preventDefault(), addOption())}
                               />
-                              <Button type="button" size="sm" onClick={addOption} className="h-9" style={{ background: "#2E86C1" }} data-testid="button-add-option">
+                              <Button type="button" size="sm" onClick={addOption} className="h-9 text-white" style={{ background: "#2E86C1" }} data-testid="button-add-option">
                                 <Plus className="w-3 h-3" />
                               </Button>
                             </div>

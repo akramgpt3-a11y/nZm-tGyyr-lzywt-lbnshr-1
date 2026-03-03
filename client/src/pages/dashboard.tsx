@@ -1,17 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
-import { FaCar, FaOilCan, FaWrench, FaCalendarAlt, FaUsers, FaBell } from "react-icons/fa";
+import { FaCar, FaOilCan, FaWrench, FaCalendarAlt, FaUsers, FaBell, FaFire } from "react-icons/fa";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Link } from "wouter";
-import type { Customer, Visit, Service, CarType } from "@shared/schema";
+import type { Customer, Visit, Service, CarType, CustomerCar } from "@shared/schema";
 
 export default function Dashboard() {
   const { data: customers, isLoading: loadingC } = useQuery<Customer[]>({ queryKey: ["/api/customers"] });
   const { data: visits, isLoading: loadingV } = useQuery<Visit[]>({ queryKey: ["/api/visits"] });
   const { data: services } = useQuery<Service[]>({ queryKey: ["/api/services"] });
   const { data: carTypes } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
+  const { data: allCars } = useQuery<CustomerCar[]>({ queryKey: ["/api/customer-cars"] });
 
   const isLoading = loadingC || loadingV;
 
@@ -19,15 +20,22 @@ export default function Dashboard() {
   const dueVisits = visits?.filter(v => v.nextReminderDate <= today && !v.reminded) || [];
   const todayVisits = visits?.filter(v => v.serviceDate === today) || [];
 
-  const getCarTypeName = (id: string) => carTypes?.find(c => c.id === id)?.name || "";
+  const getCarTypeName = (carId: string) => {
+    const car = allCars?.find(c => c.id === carId);
+    return car ? carTypes?.find(ct => ct.id === car.carTypeId)?.name || "" : "";
+  };
+  const getCarPlate = (carId: string) => allCars?.find(c => c.id === carId)?.plateNumber || "";
   const getServiceName = (id: string) => services?.find(s => s.id === id)?.name || "";
 
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold" style={{ color: "#004A99" }} data-testid="text-page-title">لوحة التحكم</h2>
+        <div className="flex items-center gap-2">
+          <FaFire className="w-5 h-5 animate-flicker" style={{ color: "#D35400" }} />
+          <h2 className="text-xl font-bold" style={{ color: "#004A99" }} data-testid="text-page-title">لوحة التحكم</h2>
+        </div>
         <Link href="/add-visit">
-          <Button className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold"
+          <Button className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold animate-pulse-glow"
             style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }}
             data-testid="button-quick-add"
           >
@@ -39,16 +47,16 @@ export default function Dashboard() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <StatCard icon={<FaUsers className="w-5 h-5" />} label="إجمالي العملاء" value={isLoading ? null : customers?.length || 0} color="#004A99" testId="stat-customers" />
-        <StatCard icon={<FaOilCan className="w-5 h-5" />} label="إجمالي الزيارات" value={isLoading ? null : visits?.length || 0} color="#2E86C1" testId="stat-visits" />
+        <StatCard icon={<FaOilCan className="w-5 h-5 animate-oil-drop" />} label="إجمالي الزيارات" value={isLoading ? null : visits?.length || 0} color="#2E86C1" testId="stat-visits" />
         <StatCard icon={<FaCalendarAlt className="w-5 h-5" />} label="زيارات اليوم" value={isLoading ? null : todayVisits.length} color="#D35400" testId="stat-today" />
-        <StatCard icon={<FaBell className="w-5 h-5" />} label="تذكيرات مستحقة" value={isLoading ? null : dueVisits.length} color="#E67E22" testId="stat-due" />
+        <StatCard icon={<FaBell className="w-5 h-5 animate-flicker" />} label="تذكيرات مستحقة" value={isLoading ? null : dueVisits.length} color="#E67E22" testId="stat-due" />
       </div>
 
       {dueVisits.length > 0 && (
         <Card className="border-r-4 animate-slideUp" style={{ borderRightColor: "#D35400" }}>
           <CardHeader className="py-3 px-4">
             <CardTitle className="text-sm font-bold flex items-center gap-2" style={{ color: "#D35400" }}>
-              <FaBell className="w-4 h-4" />
+              <FaBell className="w-4 h-4 animate-flicker" />
               تذكيرات مستحقة ({dueVisits.length})
             </CardTitle>
           </CardHeader>
@@ -99,9 +107,9 @@ export default function Dashboard() {
                       <div>
                         <p className="text-sm font-bold">{cust?.name || "—"}</p>
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                          <span>{getCarTypeName(cust?.carTypeId || "")}</span>
+                          <span>{getCarTypeName(visit.carId)}</span>
                           <span>•</span>
-                          <span>{cust?.plateNumber}</span>
+                          <span>{getCarPlate(visit.carId)}</span>
                         </div>
                       </div>
                     </div>

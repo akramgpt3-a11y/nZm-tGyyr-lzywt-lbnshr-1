@@ -26,6 +26,7 @@ export function startReminderCron() {
       const allCustomers = await storage.getCustomers();
       const allServices = await storage.getServices();
       const carTypes = await storage.getCarTypes();
+      const allCars = await storage.getAllCustomerCars();
       const defaultMsg = "مرحباً [اسم_العميل]، حان موعد صيانة سيارتك [نوع_السيارة] ([اسم_الخدمة]). نتشرف بزيارتكم!";
       const messageTemplate = template?.template || defaultMsg;
 
@@ -33,13 +34,14 @@ export function startReminderCron() {
         const customer = allCustomers.find(c => c.id === visit.customerId);
         if (!customer) continue;
         const service = allServices.find(s => s.id === visit.serviceId);
-        const carType = carTypes.find(c => c.id === customer.carTypeId);
+        const car = allCars.find(c => c.id === visit.carId);
+        const carType = car ? carTypes.find(c => c.id === car.carTypeId) : undefined;
 
         const vars: Record<string, string> = {
           "اسم_العميل": customer.name,
           "نوع_السيارة": carType?.name || "",
-          "رقم_اللوحة": customer.plateNumber,
-          "الممشى": customer.currentMileage.toString(),
+          "رقم_اللوحة": car?.plateNumber || "",
+          "الممشى": (car?.currentMileage || 0).toString(),
           "اسم_الخدمة": service?.name || "",
         };
 

@@ -1,12 +1,14 @@
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import {
-  carTypes, services, serviceFields, customers, visits, messageTemplates,
+  carTypes, services, serviceFields, customers, customerCars, visits, messageTemplates, appSettings,
   type CarType, type InsertCarType,
   type Service, type InsertService,
   type ServiceField, type InsertServiceField,
   type Customer, type InsertCustomer,
+  type CustomerCar, type InsertCustomerCar,
   type Visit, type InsertVisit,
+  type AppSetting,
   type MessageTemplate, type InsertMessageTemplate,
 } from "@shared/schema";
 
@@ -33,11 +35,21 @@ export interface IStorage {
   updateCustomer(id: string, data: Partial<InsertCustomer>): Promise<Customer>;
   deleteCustomer(id: string): Promise<void>;
 
+  getCustomerCars(customerId: string): Promise<CustomerCar[]>;
+  getAllCustomerCars(): Promise<CustomerCar[]>;
+  getCustomerCar(id: string): Promise<CustomerCar | undefined>;
+  createCustomerCar(data: InsertCustomerCar): Promise<CustomerCar>;
+  updateCustomerCar(id: string, data: Partial<InsertCustomerCar>): Promise<CustomerCar>;
+
   getVisits(): Promise<Visit[]>;
   getVisitsByCustomer(customerId: string): Promise<Visit[]>;
+  getVisitsByCar(carId: string): Promise<Visit[]>;
   createVisit(data: InsertVisit): Promise<Visit>;
   getVisitsDueToday(): Promise<Visit[]>;
   markVisitReminded(id: string): Promise<void>;
+
+  getSetting(key: string): Promise<string | undefined>;
+  setSetting(key: string, value: string): Promise<void>;
 
   getMessageTemplates(): Promise<MessageTemplate[]>;
   getDefaultTemplate(): Promise<MessageTemplate | undefined>;
@@ -115,11 +127,33 @@ export class DatabaseStorage implements IStorage {
     await db.delete(customers).where(eq(customers.id, id));
   }
 
+  async getCustomerCars(customerId: string): Promise<CustomerCar[]> {
+    return db.select().from(customerCars).where(eq(customerCars.customerId, customerId));
+  }
+  async getAllCustomerCars(): Promise<CustomerCar[]> {
+    return db.select().from(customerCars);
+  }
+  async getCustomerCar(id: string): Promise<CustomerCar | undefined> {
+    const [result] = await db.select().from(customerCars).where(eq(customerCars.id, id));
+    return result;
+  }
+  async createCustomerCar(data: InsertCustomerCar): Promise<CustomerCar> {
+    const [result] = await db.insert(customerCars).values(data).returning();
+    return result;
+  }
+  async updateCustomerCar(id: string, data: Partial<InsertCustomerCar>): Promise<CustomerCar> {
+    const [result] = await db.update(customerCars).set(data).where(eq(customerCars.id, id)).returning();
+    return result;
+  }
+
   async getVisits(): Promise<Visit[]> {
     return db.select().from(visits);
   }
   async getVisitsByCustomer(customerId: string): Promise<Visit[]> {
     return db.select().from(visits).where(eq(visits.customerId, customerId));
+  }
+  async getVisitsByCar(carId: string): Promise<Visit[]> {
+    return db.select().from(visits).where(eq(visits.carId, carId));
   }
   async createVisit(data: InsertVisit): Promise<Visit> {
     const [result] = await db.insert(visits).values(data).returning();
@@ -132,6 +166,19 @@ export class DatabaseStorage implements IStorage {
   }
   async markVisitReminded(id: string): Promise<void> {
     await db.update(visits).set({ reminded: true }).where(eq(visits.id, id));
+  }
+
+  async getSetting(key: string): Promise<string | undefined> {
+    const [result] = await db.select().from(appSettings).where(eq(appSettings.key, key));
+    return result?.value;
+  }
+  async setSetting(key: string, value: string): Promise<void> {
+    const existing = await this.getSetting(key);
+    if (existing !== undefined) {
+      await db.update(appSettings).set({ value }).where(eq(appSettings.key, key));
+    } else {
+      await db.insert(appSettings).values({ key, value });
+    }
   }
 
   async getMessageTemplates(): Promise<MessageTemplate[]> {
