@@ -8,9 +8,9 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { UserPlus, Car, Droplets, Gauge, Phone, CreditCard } from "lucide-react";
+import { CreatableCombobox } from "@/components/creatable-combobox";
 import type { CarType, OilType, ReminderRule } from "@shared/schema";
 
 const formSchema = z.object({
@@ -52,6 +52,8 @@ export default function AddCustomer() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/customers"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/car-types"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/oil-types"] });
       toast({ title: "تم بنجاح", description: "تم تسجيل العميل وحساب موعد التذكير" });
       form.reset();
     },
@@ -62,9 +64,15 @@ export default function AddCustomer() {
 
   const watchCarType = form.watch("carTypeId");
   const watchOilType = form.watch("oilTypeId");
-  const matchingRule = rules.find(
-    (r) => r.carTypeId === watchCarType && r.oilTypeId === watchOilType
-  );
+
+  const isExistingCar = watchCarType && !watchCarType.startsWith("__new__:");
+  const isExistingOil = watchOilType && !watchOilType.startsWith("__new__:");
+  const matchingRule = isExistingCar && isExistingOil
+    ? rules.find((r) => r.carTypeId === watchCarType && r.oilTypeId === watchOilType)
+    : undefined;
+
+  const carOptions = carTypes.map((t) => ({ value: t.id, label: t.name }));
+  const oilOptions = oilTypes.map((t) => ({ value: t.id, label: t.name }));
 
   if (loadingCar || loadingOil) {
     return (
@@ -149,18 +157,18 @@ export default function AddCustomer() {
                         <Car className="w-4 h-4" style={{ color: "#2E86C1" }} />
                         نوع السيارة
                       </FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-car-type">
-                            <SelectValue placeholder="اختر نوع السيارة" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {carTypes.map((t) => (
-                            <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <CreatableCombobox
+                          options={carOptions}
+                          value={field.value}
+                          onChange={field.onChange}
+                          placeholder="اختر أو اكتب نوع السيارة"
+                          searchPlaceholder="ابحث عن نوع السيارة..."
+                          emptyText="لا توجد نتائج"
+                          createPrefix="إضافة نوع جديد"
+                          data-testid="select-car-type"
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -175,18 +183,18 @@ export default function AddCustomer() {
                         <Droplets className="w-4 h-4" style={{ color: "#E67E22" }} />
                         نوع الزيت
                       </FormLabel>
-                      <Select onValueChange={field.onChange} value={field.value}>
-                        <FormControl>
-                          <SelectTrigger data-testid="select-oil-type">
-                            <SelectValue placeholder="اختر نوع الزيت" />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          {oilTypes.map((t) => (
-                            <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <FormControl>
+                        <CreatableCombobox
+                          options={oilOptions}
+                          value={field.value}
+                          onChange={field.onChange}
+                          placeholder="اختر أو اكتب نوع الزيت"
+                          searchPlaceholder="ابحث عن نوع الزيت..."
+                          emptyText="لا توجد نتائج"
+                          createPrefix="إضافة نوع جديد"
+                          data-testid="select-oil-type"
+                        />
+                      </FormControl>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -214,7 +222,10 @@ export default function AddCustomer() {
                 <div className="p-3 rounded-md text-sm" style={{ backgroundColor: "#2E86C115", borderRight: "3px solid #2E86C1" }}>
                   <p className="font-semibold mb-1" style={{ color: "#2E86C1" }}>قاعدة التذكير المطابقة:</p>
                   <p className="text-muted-foreground">
-                    سيتم التذكير بعد <strong>{matchingRule.monthsInterval} أشهر</strong> أو <strong>{matchingRule.kmInterval.toLocaleString()} كم</strong>
+                    {"سيتم التذكير بعد "}
+                    <strong>{matchingRule.monthsInterval} أشهر</strong>
+                    {" أو "}
+                    <strong>{matchingRule.kmInterval.toLocaleString()} كم</strong>
                   </p>
                 </div>
               )}
@@ -222,7 +233,9 @@ export default function AddCustomer() {
               {!matchingRule && watchCarType && watchOilType && (
                 <div className="p-3 rounded-md text-sm" style={{ backgroundColor: "#E67E2215", borderRight: "3px solid #E67E22" }}>
                   <p className="text-muted-foreground">
-                    لا توجد قاعدة مخصصة. سيتم استخدام الإعداد الافتراضي (3 أشهر / 5000 كم)
+                    {watchCarType.startsWith("__new__:") || watchOilType.startsWith("__new__:")
+                      ? "سيتم إضافة الأنواع الجديدة تلقائياً عند التسجيل. الإعداد الافتراضي: 3 أشهر / 5000 كم"
+                      : "لا توجد قاعدة مخصصة. سيتم استخدام الإعداد الافتراضي (3 أشهر / 5000 كم)"}
                   </p>
                 </div>
               )}

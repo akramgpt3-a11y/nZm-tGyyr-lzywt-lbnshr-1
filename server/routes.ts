@@ -83,7 +83,39 @@ export async function registerRoutes(
   });
 
   app.post("/api/customers", async (req, res) => {
-    const parsed = insertCustomerSchema.safeParse(req.body);
+    const body = { ...req.body };
+
+    if (typeof body.carTypeId === "string" && body.carTypeId.startsWith("__new__:")) {
+      const newName = body.carTypeId.replace("__new__:", "").trim();
+      if (newName) {
+        const existing = (await storage.getCarTypes()).find(
+          (c) => c.name.trim().toLowerCase() === newName.toLowerCase()
+        );
+        if (existing) {
+          body.carTypeId = existing.id;
+        } else {
+          const created = await storage.createCarType({ name: newName });
+          body.carTypeId = created.id;
+        }
+      }
+    }
+
+    if (typeof body.oilTypeId === "string" && body.oilTypeId.startsWith("__new__:")) {
+      const newName = body.oilTypeId.replace("__new__:", "").trim();
+      if (newName) {
+        const existing = (await storage.getOilTypes()).find(
+          (o) => o.name.trim().toLowerCase() === newName.toLowerCase()
+        );
+        if (existing) {
+          body.oilTypeId = existing.id;
+        } else {
+          const created = await storage.createOilType({ name: newName });
+          body.oilTypeId = created.id;
+        }
+      }
+    }
+
+    const parsed = insertCustomerSchema.safeParse(body);
     if (!parsed.success) return res.status(400).json({ message: parsed.error.message });
 
     const data = { ...parsed.data };
