@@ -2,7 +2,8 @@ import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { FaCrown, FaCheck, FaStar, FaRocket } from "react-icons/fa";
+import { FaCrown, FaCheck, FaStar, FaRocket, FaArrowRight } from "react-icons/fa";
+import { Link } from "wouter";
 
 export default function BillingPage() {
   const { data: trialStart } = useQuery<{ value: string | null }>({ queryKey: ["/api/settings", "trial_start_date"] });
@@ -26,10 +27,17 @@ export default function BillingPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
-      <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
-        <FaCrown className="w-5 h-5" style={{ color: "#E67E22" }} />
-        الاشتراكات والباقات
-      </h2>
+      <div className="flex items-center gap-3">
+        <Link href="/settings">
+          <Button variant="ghost" size="icon" className="h-10 w-10" data-testid="button-back">
+            <FaArrowRight className="w-4 h-4" />
+          </Button>
+        </Link>
+        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
+          <FaCrown className="w-5 h-5" style={{ color: "#E67E22" }} />
+          الاشتراكات والباقات
+        </h2>
+      </div>
 
       <Card className="border-2" style={{ borderColor: "#E67E22" }}>
         <CardContent className="p-4 space-y-3">

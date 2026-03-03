@@ -5,8 +5,9 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FaWhatsapp, FaQrcode, FaPlug, FaPowerOff, FaBell } from "react-icons/fa";
+import { FaWhatsapp, FaQrcode, FaPlug, FaPowerOff, FaBell, FaArrowRight } from "react-icons/fa";
 import { Loader2 } from "lucide-react";
+import { Link } from "wouter";
 
 export default function WhatsAppPage() {
   const { toast } = useToast();
@@ -42,10 +43,17 @@ export default function WhatsAppPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn max-w-2xl mx-auto">
-      <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
-        <FaWhatsapp className="w-5 h-5" style={{ color: "#25D366" }} />
-        ربط الواتساب
-      </h2>
+      <div className="flex items-center gap-3">
+        <Link href="/settings">
+          <Button variant="ghost" size="icon" className="h-10 w-10" data-testid="button-back">
+            <FaArrowRight className="w-4 h-4" />
+          </Button>
+        </Link>
+        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
+          <FaWhatsapp className="w-5 h-5" style={{ color: "#25D366" }} />
+          ربط الواتساب
+        </h2>
+      </div>
 
       <Card className="animate-slideUp">
         <CardHeader className="py-3 px-4">

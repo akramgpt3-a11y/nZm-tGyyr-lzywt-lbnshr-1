@@ -8,9 +8,14 @@ export const users = pgTable("users", {
   username: text("username").notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   name: text("name").notNull(),
+  email: text("email"),
+  phone: text("phone"),
   role: text("role").notNull().default("worker"),
   isActive: boolean("is_active").notNull().default(true),
   points: integer("points").notNull().default(0),
+  onboardingComplete: boolean("onboarding_complete").notNull().default(false),
+  shopName: text("shop_name"),
+  shopAddress: text("shop_address"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -105,7 +110,13 @@ export const messageTemplates = pgTable("message_templates", {
   isDefault: boolean("is_default").default(false),
 });
 
-export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, points: true });
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, points: true }).extend({
+  email: z.string().nullable().optional(),
+  phone: z.string().nullable().optional(),
+  onboardingComplete: z.boolean().optional(),
+  shopName: z.string().nullable().optional(),
+  shopAddress: z.string().nullable().optional(),
+});
 export const insertCarTypeSchema = createInsertSchema(carTypes).omit({ id: true });
 export const insertServiceSchema = createInsertSchema(services).omit({ id: true });
 export const insertServiceFieldSchema = createInsertSchema(serviceFields).omit({ id: true });

@@ -275,7 +275,7 @@ export async function registerRoutes(
     const existing = await storage.getUserByUsername(username);
     if (existing) return res.status(400).json({ message: "اسم المستخدم موجود بالفعل" });
     const passwordHash = await bcrypt.hash(password, 10);
-    const user = await storage.createUser({ username, passwordHash, name, role: role || "worker", isActive: true });
+    const user = await storage.createUser({ username, passwordHash, name, role: role || "worker", isActive: true, onboardingComplete: true });
     res.json({ ...user, passwordHash: undefined });
   });
   app.patch("/api/users/:id", requireAdmin, async (req, res) => {

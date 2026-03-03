@@ -1,17 +1,29 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Input } from "@/components/ui/input";
-import { FaCar, FaUsers, FaPhone, FaTachometerAlt, FaCopy, FaSms, FaWhatsapp, FaChevronDown, FaChevronUp } from "react-icons/fa";
+import { FaCar, FaUsers, FaPhone, FaTachometerAlt, FaCopy, FaSms, FaWhatsapp, FaChevronDown, FaChevronUp, FaUser, FaFilter, FaTimes } from "react-icons/fa";
 import { Search, Phone } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { Link, useSearch } from "wouter";
 import type { Customer, CarType, Visit, Service, CustomerCar } from "@shared/schema";
+
+const FILTER_LABELS: Record<string, string> = {
+  today: "زيارات اليوم",
+  due: "تذكيرات مستحقة",
+  returned: "عملاء عادوا",
+  lost: "عملاء متسربون",
+};
 
 export default function CustomersPage() {
   const { toast } = useToast();
+  const searchStr = useSearch();
+  const urlParams = new URLSearchParams(searchStr);
+  const filterParam = urlParams.get("filter");
+
   const { data: customers, isLoading } = useQuery<Customer[]>({ queryKey: ["/api/customers"] });
   const { data: carTypes } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
   const { data: visits } = useQuery<Visit[]>({ queryKey: ["/api/visits"] });
@@ -24,11 +36,43 @@ export default function CustomersPage() {
   const getCarTypeName = (id: string) => carTypes?.find(c => c.id === id)?.name || "";
   const getServiceName = (id: string) => services?.find(s => s.id === id)?.name || "";
 
-  const filtered = customers?.filter(c => {
-    if (!search.trim()) return true;
-    const q = search.trim().toLowerCase();
-    return c.name.toLowerCase().includes(q) || c.phone.includes(q);
-  }).sort((a, b) => a.name.localeCompare(b.name, "ar")) || [];
+  const today = new Date().toISOString().split("T")[0];
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
+
+  const filtered = useMemo(() => {
+    if (!customers) return [];
+
+    let result = [...customers];
+
+    if (filterParam === "today") {
+      const todayCustomerIds = new Set(visits?.filter(v => v.serviceDate === today).map(v => v.customerId));
+      result = result.filter(c => todayCustomerIds.has(c.id));
+    } else if (filterParam === "due") {
+      const dueCustomerIds = new Set(visits?.filter(v => v.nextReminderDate <= today && !v.reminded).map(v => v.customerId));
+      result = result.filter(c => dueCustomerIds.has(c.id));
+    } else if (filterParam === "returned") {
+      result = result.filter(c => {
+        const custVisits = visits?.filter(v => v.customerId === c.id) || [];
+        return custVisits.length > 1;
+      });
+    } else if (filterParam === "lost") {
+      result = result.filter(c => {
+        const custVisits = visits?.filter(v => v.customerId === c.id) || [];
+        if (custVisits.length === 0) return false;
+        const lastVisit = custVisits.sort((a, b) => (b.serviceDate > a.serviceDate ? 1 : -1))[0];
+        return lastVisit.nextReminderDate < thirtyDaysAgoStr && !lastVisit.reminded;
+      });
+    }
+
+    if (search.trim()) {
+      const q = search.trim().toLowerCase();
+      result = result.filter(c => c.name.toLowerCase().includes(q) || c.phone.includes(q));
+    }
+
+    return result.sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  }, [customers, visits, search, filterParam, today, thirtyDaysAgoStr]);
 
   function copyPhone(phone: string) {
     navigator.clipboard.writeText(phone);
@@ -49,6 +93,21 @@ export default function CustomersPage() {
           العملاء ({filtered.length})
         </h2>
       </div>
+
+      {filterParam && FILTER_LABELS[filterParam] && (
+        <div className="flex items-center gap-2">
+          <Badge className="text-sm px-3 py-1.5 gap-2" style={{ background: "#004A99" }} data-testid="badge-filter">
+            <FaFilter className="w-3 h-3" />
+            {FILTER_LABELS[filterParam]}
+          </Badge>
+          <Link href="/customers">
+            <Button variant="ghost" size="sm" className="h-8 gap-1 text-muted-foreground" data-testid="button-clear-filter">
+              <FaTimes className="w-3 h-3" />
+              إزالة الفلتر
+            </Button>
+          </Link>
+        </div>
+      )}
 
       <div className="relative">
         <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
@@ -90,7 +149,7 @@ export default function CustomersPage() {
                           <div className="flex items-center gap-2 text-xs text-muted-foreground mt-0.5">
                             <FaPhone className="w-2.5 h-2.5" />
                             <span>{cust.phone}</span>
-                            <span>•</span>
+                            <span>|</span>
                             <span>{custCars.length} سيارة</span>
                           </div>
                         </div>
@@ -126,6 +185,13 @@ export default function CustomersPage() {
                           واتساب
                         </Button>
                       </div>
+
+                      <Link href={`/customers/${cust.id}`}>
+                        <Button className="w-full h-11 text-white text-sm font-bold rounded-xl gap-2" style={{ background: "linear-gradient(135deg, #004A99, #2E86C1)" }} data-testid={`button-profile-${cust.id}`}>
+                          <FaUser className="w-3.5 h-3.5" />
+                          الملف الشخصي للعميل
+                        </Button>
+                      </Link>
 
                       {custCars.length > 0 && (
                         <div className="space-y-2">

@@ -9,10 +9,13 @@ import { AuthProvider, useAuth } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import NotFound from "@/pages/not-found";
 import LoginPage from "@/pages/login";
+import OnboardingPage from "@/pages/onboarding";
 import Dashboard from "@/pages/dashboard";
 import AddVisit from "@/pages/add-visit";
 import CustomersPage from "@/pages/customers";
+import CustomerProfile from "@/pages/customer-profile";
 import SettingsPage from "@/pages/settings";
+import SettingsServicesPage from "@/pages/settings-services";
 import WhatsAppPage from "@/pages/whatsapp";
 import MessagesPage from "@/pages/messages";
 import TrashPage from "@/pages/trash";
@@ -34,12 +37,14 @@ function AppRouter() {
     <Switch>
       <Route path="/">{isAdmin ? <Dashboard /> : <Redirect to="/add-visit" />}</Route>
       <Route path="/add-visit" component={AddVisit} />
+      <Route path="/customers/:id">{() => <AdminRoute component={CustomerProfile} />}</Route>
       <Route path="/customers">{() => <AdminRoute component={CustomersPage} />}</Route>
+      <Route path="/settings/services">{() => <AdminRoute component={SettingsServicesPage} />}</Route>
+      <Route path="/settings/whatsapp">{() => <AdminRoute component={WhatsAppPage} />}</Route>
+      <Route path="/settings/messages">{() => <AdminRoute component={MessagesPage} />}</Route>
+      <Route path="/settings/trash">{() => <AdminRoute component={TrashPage} />}</Route>
+      <Route path="/settings/billing">{() => <AdminRoute component={BillingPage} />}</Route>
       <Route path="/settings">{() => <AdminRoute component={SettingsPage} />}</Route>
-      <Route path="/whatsapp">{() => <AdminRoute component={WhatsAppPage} />}</Route>
-      <Route path="/messages">{() => <AdminRoute component={MessagesPage} />}</Route>
-      <Route path="/trash">{() => <AdminRoute component={TrashPage} />}</Route>
-      <Route path="/billing">{() => <AdminRoute component={BillingPage} />}</Route>
       <Route path="/support" component={SupportPage} />
       <Route component={NotFound} />
     </Switch>
@@ -67,6 +72,8 @@ function AuthenticatedApp() {
 
   if (!user) return <LoginPage />;
 
+  if (user.role === "admin" && !user.onboardingComplete) return <OnboardingPage />;
+
   return (
     <SidebarProvider style={sidebarStyle as any}>
       <div className="flex h-screen w-full">
@@ -77,7 +84,7 @@ function AuthenticatedApp() {
               <SidebarTrigger data-testid="button-sidebar-toggle" className="text-white/80 hover:text-white" />
               <div className="flex items-center gap-2">
                 <FaOilCan className="w-5 h-5 text-white/90" />
-                <h1 className="text-base font-bold text-white">نظام إدارة البنشر</h1>
+                <h1 className="text-base font-bold text-white">{user.shopName || "نظام إدارة البنشر"}</h1>
               </div>
             </div>
           </header>

@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FaEnvelope, FaPlus, FaTrash, FaStar, FaSave, FaTimes } from "react-icons/fa";
+import { FaEnvelope, FaPlus, FaTrash, FaStar, FaSave, FaTimes, FaArrowRight } from "react-icons/fa";
+import { Link } from "wouter";
 import type { MessageTemplate } from "@shared/schema";
 
 export default function MessagesPage() {
@@ -52,10 +53,17 @@ export default function MessagesPage() {
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn max-w-2xl mx-auto">
       <div className="flex items-center justify-between">
-        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
-          <FaEnvelope className="w-5 h-5" />
-          قوالب الرسائل
-        </h2>
+        <div className="flex items-center gap-3">
+          <Link href="/settings">
+            <Button variant="ghost" size="icon" className="h-10 w-10" data-testid="button-back">
+              <FaArrowRight className="w-4 h-4" />
+            </Button>
+          </Link>
+          <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
+            <FaEnvelope className="w-5 h-5" />
+            قوالب الرسائل
+          </h2>
+        </div>
         {!showForm && (
           <Button onClick={() => setShowForm(true)} className="text-white flex items-center gap-2"
             style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }} data-testid="button-add-template">

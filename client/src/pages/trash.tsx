@@ -5,7 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { FaTrash, FaUndo, FaUser, FaWrench } from "react-icons/fa";
+import { FaTrash, FaUndo, FaUser, FaWrench, FaArrowRight } from "react-icons/fa";
+import { Link } from "wouter";
 
 export default function TrashPage() {
   const { toast } = useToast();
@@ -23,10 +24,17 @@ export default function TrashPage() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
-      <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
-        <FaTrash className="w-5 h-5" />
-        سلة المحذوفات
-      </h2>
+      <div className="flex items-center gap-3">
+        <Link href="/settings">
+          <Button variant="ghost" size="icon" className="h-10 w-10" data-testid="button-back">
+            <FaArrowRight className="w-4 h-4" />
+          </Button>
+        </Link>
+        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
+          <FaTrash className="w-5 h-5" />
+          سلة المحذوفات
+        </h2>
+      </div>
 
       {isLoading ? (
         <div className="space-y-3">{[1, 2, 3].map(i => <Skeleton key={i} className="h-20 w-full rounded-xl" />)}</div>
