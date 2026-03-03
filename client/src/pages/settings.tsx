@@ -2,285 +2,400 @@ import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Plus, Trash2, Car, Droplets, Clock, Settings } from "lucide-react";
-import type { CarType, OilType, ReminderRule } from "@shared/schema";
+import { Switch } from "@/components/ui/switch";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { FaCogs, FaPlus, FaTrash, FaEdit, FaWrench, FaSave, FaTimes, FaListUl, FaCarSide } from "react-icons/fa";
+import { Trash2, X, Plus, GripVertical } from "lucide-react";
+import type { Service, ServiceField, CarType } from "@shared/schema";
+
+const ICON_OPTIONS = [
+  { value: "oil-can", label: "زيت" },
+  { value: "tire", label: "إطار" },
+  { value: "cogs", label: "تروس" },
+  { value: "filter", label: "فلتر" },
+  { value: "wrench", label: "مفتاح" },
+  { value: "car", label: "سيارة" },
+  { value: "battery", label: "بطارية" },
+  { value: "brake", label: "فرامل" },
+];
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const { data: services, isLoading: loadingS } = useQuery<Service[]>({ queryKey: ["/api/services"] });
+  const { data: allFields, isLoading: loadingF } = useQuery<ServiceField[]>({ queryKey: ["/api/service-fields"] });
+  const { data: carTypes, isLoading: loadingCT } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
+
+  const [editingService, setEditingService] = useState<string | null>(null);
+  const [newService, setNewService] = useState(false);
+  const [serviceName, setServiceName] = useState("");
+  const [serviceIcon, setServiceIcon] = useState("wrench");
+  const [reminderMonths, setReminderMonths] = useState(3);
+  const [reminderKm, setReminderKm] = useState(5000);
+
+  const [newFieldForService, setNewFieldForService] = useState<string | null>(null);
+  const [fieldLabel, setFieldLabel] = useState("");
+  const [fieldType, setFieldType] = useState("text");
+  const [fieldRequired, setFieldRequired] = useState(false);
+  const [fieldOptions, setFieldOptions] = useState<string[]>([]);
+  const [newOption, setNewOption] = useState("");
+
   const [newCarType, setNewCarType] = useState("");
-  const [newOilType, setNewOilType] = useState("");
-  const [ruleCarType, setRuleCarType] = useState("");
-  const [ruleOilType, setRuleOilType] = useState("");
-  const [ruleMonths, setRuleMonths] = useState("");
-  const [ruleKm, setRuleKm] = useState("");
 
-  const { data: carTypes = [], isLoading: loadingCar } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
-  const { data: oilTypes = [], isLoading: loadingOil } = useQuery<OilType[]>({ queryKey: ["/api/oil-types"] });
-  const { data: rules = [], isLoading: loadingRules } = useQuery<ReminderRule[]>({ queryKey: ["/api/reminder-rules"] });
-
-  const addCarType = useMutation({
-    mutationFn: async () => {
-      if (!newCarType.trim()) return;
-      await apiRequest("POST", "/api/car-types", { name: newCarType.trim() });
+  const createServiceMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/services", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      toast({ title: "تمت الإضافة", description: "تم إنشاء الخدمة بنجاح" });
+      resetServiceForm();
     },
+  });
+
+  const updateServiceMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => apiRequest("PATCH", `/api/services/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      toast({ title: "تم التحديث", description: "تم تحديث الخدمة بنجاح" });
+      resetServiceForm();
+    },
+  });
+
+  const deleteServiceMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/services/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/service-fields"] });
+      toast({ title: "تم الحذف", description: "تم حذف الخدمة وحقولها" });
+    },
+  });
+
+  const toggleServiceMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => apiRequest("PATCH", `/api/services/${id}`, { isActive }),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/services"] });
+    },
+  });
+
+  const createFieldMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/service-fields", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/service-fields"] });
+      toast({ title: "تم", description: "تم إضافة الحقل" });
+      resetFieldForm();
+    },
+  });
+
+  const deleteFieldMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/service-fields/${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/service-fields"] });
+      toast({ title: "تم الحذف" });
+    },
+  });
+
+  const createCarTypeMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/car-types", data),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/car-types"] });
       setNewCarType("");
-      toast({ title: "تمت الإضافة", description: "تم إضافة نوع السيارة" });
+      toast({ title: "تم", description: "تم إضافة نوع السيارة" });
     },
   });
 
-  const deleteCarType = useMutation({
-    mutationFn: async (id: string) => { await apiRequest("DELETE", `/api/car-types/${id}`); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/car-types"] }); },
-  });
-
-  const addOilType = useMutation({
-    mutationFn: async () => {
-      if (!newOilType.trim()) return;
-      await apiRequest("POST", "/api/oil-types", { name: newOilType.trim() });
-    },
+  const deleteCarTypeMutation = useMutation({
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/car-types/${id}`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/oil-types"] });
-      setNewOilType("");
-      toast({ title: "تمت الإضافة", description: "تم إضافة نوع الزيت" });
+      queryClient.invalidateQueries({ queryKey: ["/api/car-types"] });
     },
   });
 
-  const deleteOilType = useMutation({
-    mutationFn: async (id: string) => { await apiRequest("DELETE", `/api/oil-types/${id}`); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/oil-types"] }); },
-  });
-
-  const addRule = useMutation({
-    mutationFn: async () => {
-      if (!ruleCarType || !ruleOilType || !ruleMonths || !ruleKm) return;
-      await apiRequest("POST", "/api/reminder-rules", {
-        carTypeId: ruleCarType,
-        oilTypeId: ruleOilType,
-        monthsInterval: parseInt(ruleMonths),
-        kmInterval: parseInt(ruleKm),
-      });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/reminder-rules"] });
-      setRuleCarType("");
-      setRuleOilType("");
-      setRuleMonths("");
-      setRuleKm("");
-      toast({ title: "تمت الإضافة", description: "تم إضافة قاعدة التذكير" });
-    },
-  });
-
-  const deleteRule = useMutation({
-    mutationFn: async (id: string) => { await apiRequest("DELETE", `/api/reminder-rules/${id}`); },
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/reminder-rules"] }); },
-  });
-
-  const isLoading = loadingCar || loadingOil || loadingRules;
-
-  if (isLoading) {
-    return (
-      <div className="p-4 md:p-6 space-y-6 max-w-2xl mx-auto">
-        <Skeleton className="h-8 w-48" />
-        {[1, 2, 3].map((i) => <Skeleton key={i} className="h-48 rounded-md" />)}
-      </div>
-    );
+  function resetServiceForm() {
+    setNewService(false);
+    setEditingService(null);
+    setServiceName("");
+    setServiceIcon("wrench");
+    setReminderMonths(3);
+    setReminderKm(5000);
   }
 
+  function resetFieldForm() {
+    setNewFieldForService(null);
+    setFieldLabel("");
+    setFieldType("text");
+    setFieldRequired(false);
+    setFieldOptions([]);
+    setNewOption("");
+  }
+
+  function startEditService(svc: Service) {
+    setEditingService(svc.id);
+    setServiceName(svc.name);
+    setServiceIcon(svc.icon);
+    setReminderMonths(svc.reminderMonths);
+    setReminderKm(svc.reminderKm);
+    setNewService(false);
+  }
+
+  function handleSaveService() {
+    const data = { name: serviceName, icon: serviceIcon, reminderMonths, reminderKm };
+    if (editingService) {
+      updateServiceMutation.mutate({ id: editingService, data });
+    } else {
+      createServiceMutation.mutate(data);
+    }
+  }
+
+  function handleSaveField(serviceId: string) {
+    createFieldMutation.mutate({
+      serviceId,
+      label: fieldLabel,
+      fieldType,
+      required: fieldRequired,
+      options: fieldType === "dropdown" ? fieldOptions : [],
+      sortOrder: (allFields?.filter(f => f.serviceId === serviceId).length || 0),
+    });
+  }
+
+  function addOption() {
+    const v = newOption.trim();
+    if (v && !fieldOptions.includes(v)) {
+      setFieldOptions([...fieldOptions, v]);
+      setNewOption("");
+    }
+  }
+
+  const isLoading = loadingS || loadingF;
+
   return (
-    <div className="p-4 md:p-6 space-y-6 max-w-2xl mx-auto">
-      <div>
-        <h2 className="text-xl md:text-2xl font-bold mb-1" style={{ color: "#004A99" }} data-testid="text-settings-title">
-          <Settings className="w-6 h-6 inline-block ml-2" />
-          الإعدادات
+    <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-bold flex items-center gap-2" style={{ color: "#004A99" }} data-testid="text-page-title">
+          <FaCogs className="w-5 h-5" />
+          صانع الخدمات
         </h2>
-        <p className="text-sm text-muted-foreground">إدارة أنواع السيارات والزيوت وقواعد التذكير</p>
+        {!newService && !editingService && (
+          <Button
+            onClick={() => { resetServiceForm(); setNewService(true); }}
+            className="flex items-center gap-2 text-white"
+            style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }}
+            data-testid="button-add-service"
+          >
+            <FaPlus className="w-3 h-3" />
+            خدمة جديدة
+          </Button>
+        )}
       </div>
 
-      <Card>
-        <CardContent className="p-4 md:p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Car className="w-5 h-5" style={{ color: "#2E86C1" }} />
-            <h3 className="font-bold" style={{ color: "#004A99" }}>أنواع السيارات</h3>
-          </div>
-          <div className="flex gap-2 mb-4">
-            <Input
-              placeholder="اسم نوع السيارة"
-              value={newCarType}
-              onChange={(e) => setNewCarType(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addCarType.mutate()}
-              data-testid="input-new-car-type"
-            />
-            <Button
-              onClick={() => addCarType.mutate()}
-              disabled={addCarType.isPending || !newCarType.trim()}
-              size="icon"
-              style={{ backgroundColor: "#004A99" }}
-              data-testid="button-add-car-type"
-            >
-              <Plus className="w-4 h-4" />
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {carTypes.map((t) => (
-              <Badge key={t.id} variant="outline" className="gap-1 py-1.5 px-3" data-testid={`badge-car-type-${t.id}`}>
-                {t.name}
-                <button onClick={() => deleteCarType.mutate(t.id)} className="mr-1 opacity-60 hover:opacity-100" data-testid={`button-delete-car-type-${t.id}`}>
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-            {carTypes.length === 0 && <p className="text-sm text-muted-foreground">لم تتم إضافة أي نوع بعد</p>}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="p-4 md:p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Droplets className="w-5 h-5" style={{ color: "#E67E22" }} />
-            <h3 className="font-bold" style={{ color: "#004A99" }}>أنواع الزيوت</h3>
-          </div>
-          <div className="flex gap-2 mb-4">
-            <Input
-              placeholder="اسم نوع الزيت"
-              value={newOilType}
-              onChange={(e) => setNewOilType(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && addOilType.mutate()}
-              data-testid="input-new-oil-type"
-            />
-            <Button
-              onClick={() => addOilType.mutate()}
-              disabled={addOilType.isPending || !newOilType.trim()}
-              size="icon"
-              style={{ backgroundColor: "#004A99" }}
-              data-testid="button-add-oil-type"
-            >
-              <Plus className="w-4 h-4" />
-            </Button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {oilTypes.map((t) => (
-              <Badge key={t.id} variant="outline" className="gap-1 py-1.5 px-3" data-testid={`badge-oil-type-${t.id}`}>
-                {t.name}
-                <button onClick={() => deleteOilType.mutate(t.id)} className="mr-1 opacity-60 hover:opacity-100" data-testid={`button-delete-oil-type-${t.id}`}>
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </Badge>
-            ))}
-            {oilTypes.length === 0 && <p className="text-sm text-muted-foreground">لم تتم إضافة أي نوع بعد</p>}
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardContent className="p-4 md:p-6">
-          <div className="flex items-center gap-2 mb-4">
-            <Clock className="w-5 h-5" style={{ color: "#D35400" }} />
-            <h3 className="font-bold" style={{ color: "#004A99" }}>قواعد التذكير</h3>
-          </div>
-          <p className="text-xs text-muted-foreground mb-4">حدد موعد التذكير لكل نوع سيارة وزيت</p>
-
-          <div className="space-y-3 mb-4">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Select value={ruleCarType} onValueChange={setRuleCarType}>
-                <SelectTrigger data-testid="select-rule-car-type">
-                  <SelectValue placeholder="نوع السيارة" />
-                </SelectTrigger>
-                <SelectContent>
-                  {carTypes.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Select value={ruleOilType} onValueChange={setRuleOilType}>
-                <SelectTrigger data-testid="select-rule-oil-type">
-                  <SelectValue placeholder="نوع الزيت" />
-                </SelectTrigger>
-                <SelectContent>
-                  {oilTypes.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>{t.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-xs text-muted-foreground mb-1 block">المدة (أشهر)</label>
-                <Input
-                  type="number"
-                  placeholder="مثال: 3"
-                  value={ruleMonths}
-                  onChange={(e) => setRuleMonths(e.target.value)}
-                  dir="ltr"
-                  data-testid="input-rule-months"
-                />
+      {(newService || editingService) && (
+        <Card className="animate-slideUp border-2" style={{ borderColor: "#004A99" }}>
+          <CardHeader className="py-3 px-4">
+            <CardTitle className="text-sm font-bold" style={{ color: "#004A99" }}>
+              {editingService ? "تعديل الخدمة" : "إضافة خدمة جديدة"}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-4 space-y-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label>اسم الخدمة</Label>
+                <Input value={serviceName} onChange={e => setServiceName(e.target.value)} placeholder="مثال: تغيير زيت المحرك" data-testid="input-service-name" />
               </div>
-              <div>
-                <label className="text-xs text-muted-foreground mb-1 block">المسافة (كم)</label>
-                <Input
-                  type="number"
-                  placeholder="مثال: 5000"
-                  value={ruleKm}
-                  onChange={(e) => setRuleKm(e.target.value)}
-                  dir="ltr"
-                  data-testid="input-rule-km"
-                />
+              <div className="space-y-2">
+                <Label>الأيقونة</Label>
+                <Select value={serviceIcon} onValueChange={setServiceIcon}>
+                  <SelectTrigger data-testid="select-service-icon">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ICON_OPTIONS.map(opt => (
+                      <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="space-y-2">
+                <Label>تذكير بعد (أشهر)</Label>
+                <Input type="number" value={reminderMonths} onChange={e => setReminderMonths(Number(e.target.value))} data-testid="input-reminder-months" />
+              </div>
+              <div className="space-y-2">
+                <Label>تذكير بعد (كم)</Label>
+                <Input type="number" value={reminderKm} onChange={e => setReminderKm(Number(e.target.value))} data-testid="input-reminder-km" />
               </div>
             </div>
+            <div className="flex gap-2">
+              <Button onClick={handleSaveService} disabled={!serviceName.trim() || createServiceMutation.isPending || updateServiceMutation.isPending} className="text-white" style={{ background: "#004A99" }} data-testid="button-save-service">
+                <FaSave className="w-3 h-3 ml-2" />
+                حفظ
+              </Button>
+              <Button variant="outline" onClick={resetServiceForm} data-testid="button-cancel-service">
+                <FaTimes className="w-3 h-3 ml-2" />
+                إلغاء
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
-            <Button
-              onClick={() => addRule.mutate()}
-              disabled={addRule.isPending || !ruleCarType || !ruleOilType || !ruleMonths || !ruleKm}
-              className="w-full text-white"
-              style={{ backgroundColor: "#D35400" }}
-              data-testid="button-add-rule"
-            >
-              <Plus className="w-4 h-4 ml-2" />
-              إضافة قاعدة تذكير
-            </Button>
-          </div>
-
-          {rules.length > 0 ? (
-            <div className="space-y-2">
-              {rules.map((rule) => {
-                const car = carTypes.find((c) => c.id === rule.carTypeId);
-                const oil = oilTypes.find((o) => o.id === rule.oilTypeId);
-                return (
-                  <div key={rule.id} className="flex items-center gap-2 p-3 rounded-md bg-muted/50" data-testid={`rule-${rule.id}`}>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <Badge variant="outline" className="text-xs">{car?.name || "محذوف"}</Badge>
-                        <span className="text-xs text-muted-foreground">+</span>
-                        <Badge variant="outline" className="text-xs">{oil?.name || "محذوف"}</Badge>
+      {isLoading ? (
+        <div className="space-y-4">
+          {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 w-full rounded-xl" />)}
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {services?.sort((a, b) => a.sortOrder - b.sortOrder).map(svc => {
+            const fields = allFields?.filter(f => f.serviceId === svc.id) || [];
+            return (
+              <Card key={svc.id} className={`animate-slideUp transition-all duration-200 ${!svc.isActive ? "opacity-60" : ""}`} data-testid={`service-card-${svc.id}`}>
+                <CardHeader className="py-3 px-4">
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-lg flex items-center justify-center" style={{ background: "linear-gradient(135deg, #004A99, #2E86C1)" }}>
+                        <FaWrench className="w-4 h-4 text-white" />
                       </div>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        كل {rule.monthsInterval} أشهر أو {rule.kmInterval.toLocaleString()} كم
-                      </p>
+                      <div>
+                        <CardTitle className="text-sm font-bold">{svc.name}</CardTitle>
+                        <p className="text-xs text-muted-foreground">
+                          تذكير: كل {svc.reminderMonths} أشهر أو {svc.reminderKm.toLocaleString()} كم
+                        </p>
+                      </div>
                     </div>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => deleteRule.mutate(rule.id)}
-                      data-testid={`button-delete-rule-${rule.id}`}
-                    >
-                      <Trash2 className="w-4 h-4 text-muted-foreground" />
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Switch checked={svc.isActive} onCheckedChange={(checked) => toggleServiceMutation.mutate({ id: svc.id, isActive: checked })} data-testid={`switch-service-${svc.id}`} />
+                      <Button variant="ghost" size="icon" onClick={() => startEditService(svc)} data-testid={`button-edit-service-${svc.id}`}>
+                        <FaEdit className="w-3.5 h-3.5" style={{ color: "#2E86C1" }} />
+                      </Button>
+                      <Button variant="ghost" size="icon" onClick={() => deleteServiceMutation.mutate(svc.id)} data-testid={`button-delete-service-${svc.id}`}>
+                        <FaTrash className="w-3.5 h-3.5" style={{ color: "#D35400" }} />
+                      </Button>
+                    </div>
                   </div>
-                );
-              })}
+                </CardHeader>
+                <CardContent className="px-4 pb-4">
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between mb-2">
+                      <span className="text-xs font-bold text-muted-foreground flex items-center gap-1">
+                        <FaListUl className="w-3 h-3" />
+                        حقول الخدمة ({fields.length})
+                      </span>
+                      <Button variant="outline" size="sm" className="h-7 text-xs" onClick={() => { resetFieldForm(); setNewFieldForService(svc.id); }} data-testid={`button-add-field-${svc.id}`}>
+                        <FaPlus className="w-2.5 h-2.5 ml-1" />
+                        حقل جديد
+                      </Button>
+                    </div>
+                    {fields.sort((a, b) => a.sortOrder - b.sortOrder).map(field => (
+                      <div key={field.id} className="flex items-center justify-between p-2 rounded-md bg-muted/50 text-sm" data-testid={`field-row-${field.id}`}>
+                        <div className="flex items-center gap-2">
+                          <GripVertical className="w-3 h-3 text-muted-foreground" />
+                          <span className="font-medium">{field.label}</span>
+                          <Badge variant="secondary" className="text-xs">
+                            {field.fieldType === "text" ? "نصي" : field.fieldType === "number" ? "رقمي" : "قائمة"}
+                          </Badge>
+                          {field.required && <Badge variant="outline" className="text-xs" style={{ borderColor: "#D35400", color: "#D35400" }}>مطلوب</Badge>}
+                        </div>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => deleteFieldMutation.mutate(field.id)} data-testid={`button-delete-field-${field.id}`}>
+                          <Trash2 className="w-3 h-3" style={{ color: "#D35400" }} />
+                        </Button>
+                      </div>
+                    ))}
+                    {newFieldForService === svc.id && (
+                      <div className="p-3 rounded-lg border-2 space-y-3 animate-slideUp" style={{ borderColor: "#2E86C1" }}>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div className="space-y-1">
+                            <Label className="text-xs">اسم الحقل</Label>
+                            <Input value={fieldLabel} onChange={e => setFieldLabel(e.target.value)} placeholder="مثال: نوع الزيت" data-testid="input-field-label" className="h-9" />
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">نوع الحقل</Label>
+                            <Select value={fieldType} onValueChange={v => { setFieldType(v); if (v !== "dropdown") setFieldOptions([]); }}>
+                              <SelectTrigger className="h-9" data-testid="select-field-type">
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                <SelectItem value="text">نصي (Text)</SelectItem>
+                                <SelectItem value="number">رقمي (Number)</SelectItem>
+                                <SelectItem value="dropdown">قائمة منسدلة (Dropdown)</SelectItem>
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          <div className="space-y-1">
+                            <Label className="text-xs">مطلوب؟</Label>
+                            <div className="flex items-center gap-2 h-9">
+                              <Switch checked={fieldRequired} onCheckedChange={setFieldRequired} data-testid="switch-field-required" />
+                              <span className="text-xs text-muted-foreground">{fieldRequired ? "نعم" : "لا"}</span>
+                            </div>
+                          </div>
+                        </div>
+                        {fieldType === "dropdown" && (
+                          <div className="space-y-2">
+                            <Label className="text-xs">خيارات القائمة</Label>
+                            <div className="flex gap-2">
+                              <Input value={newOption} onChange={e => setNewOption(e.target.value)} placeholder="أضف خيار..." className="h-9" data-testid="input-field-option"
+                                onKeyDown={e => e.key === "Enter" && (e.preventDefault(), addOption())}
+                              />
+                              <Button type="button" size="sm" onClick={addOption} className="h-9" style={{ background: "#2E86C1" }} data-testid="button-add-option">
+                                <Plus className="w-3 h-3" />
+                              </Button>
+                            </div>
+                            <div className="flex flex-wrap gap-1.5">
+                              {fieldOptions.map((opt, i) => (
+                                <Badge key={i} variant="secondary" className="gap-1 text-xs">
+                                  {opt}
+                                  <button onClick={() => setFieldOptions(fieldOptions.filter((_, j) => j !== i))} className="hover:text-destructive">
+                                    <X className="w-2.5 h-2.5" />
+                                  </button>
+                                </Badge>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                        <div className="flex gap-2">
+                          <Button size="sm" onClick={() => handleSaveField(svc.id)} disabled={!fieldLabel.trim() || createFieldMutation.isPending} className="text-white" style={{ background: "#004A99" }} data-testid="button-save-field">
+                            <FaSave className="w-3 h-3 ml-1" />
+                            حفظ الحقل
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={resetFieldForm} data-testid="button-cancel-field">إلغاء</Button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </CardContent>
+              </Card>
+            );
+          })}
+        </div>
+      )}
+
+      <Card className="animate-slideUp">
+        <CardHeader className="py-3 px-4">
+          <CardTitle className="text-sm font-bold flex items-center gap-2" style={{ color: "#004A99" }}>
+            <FaCarSide className="w-4 h-4" />
+            أنواع السيارات
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 space-y-3">
+          <div className="flex gap-2">
+            <Input value={newCarType} onChange={e => setNewCarType(e.target.value)} placeholder="أضف نوع سيارة..." className="h-9" data-testid="input-car-type"
+              onKeyDown={e => e.key === "Enter" && newCarType.trim() && (e.preventDefault(), createCarTypeMutation.mutate({ name: newCarType.trim() }))}
+            />
+            <Button size="sm" onClick={() => newCarType.trim() && createCarTypeMutation.mutate({ name: newCarType.trim() })} className="h-9 text-white" style={{ background: "#004A99" }} data-testid="button-add-car-type">
+              <FaPlus className="w-3 h-3" />
+            </Button>
+          </div>
+          {loadingCT ? <Skeleton className="h-10 w-full" /> : (
+            <div className="flex flex-wrap gap-2">
+              {carTypes?.map(ct => (
+                <Badge key={ct.id} variant="secondary" className="gap-1.5 py-1 px-2.5 text-xs" data-testid={`car-type-${ct.id}`}>
+                  {ct.name}
+                  <button onClick={() => deleteCarTypeMutation.mutate(ct.id)} className="hover:text-destructive">
+                    <X className="w-3 h-3" />
+                  </button>
+                </Badge>
+              ))}
             </div>
-          ) : (
-            <p className="text-sm text-muted-foreground text-center py-4">لم تتم إضافة أي قواعد بعد</p>
           )}
         </CardContent>
       </Card>

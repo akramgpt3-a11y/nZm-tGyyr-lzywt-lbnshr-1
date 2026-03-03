@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { pgTable, text, varchar, integer, date, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, boolean, jsonb, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -8,17 +8,24 @@ export const carTypes = pgTable("car_types", {
   name: text("name").notNull(),
 });
 
-export const oilTypes = pgTable("oil_types", {
+export const services = pgTable("services", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
+  icon: text("icon").notNull().default("wrench"),
+  reminderMonths: integer("reminder_months").notNull().default(3),
+  reminderKm: integer("reminder_km").notNull().default(5000),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(0),
 });
 
-export const reminderRules = pgTable("reminder_rules", {
+export const serviceFields = pgTable("service_fields", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  carTypeId: varchar("car_type_id").notNull(),
-  oilTypeId: varchar("oil_type_id").notNull(),
-  monthsInterval: integer("months_interval").notNull(),
-  kmInterval: integer("km_interval").notNull(),
+  serviceId: varchar("service_id").notNull(),
+  label: text("label").notNull(),
+  fieldType: text("field_type").notNull().default("text"),
+  options: jsonb("options").$type<string[]>().default([]),
+  required: boolean("required").notNull().default(false),
+  sortOrder: integer("sort_order").notNull().default(0),
 });
 
 export const customers = pgTable("customers", {
@@ -27,8 +34,15 @@ export const customers = pgTable("customers", {
   phone: text("phone").notNull(),
   plateNumber: text("plate_number").notNull(),
   carTypeId: varchar("car_type_id").notNull(),
-  oilTypeId: varchar("oil_type_id").notNull(),
   currentMileage: integer("current_mileage").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const visits = pgTable("visits", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  customerId: varchar("customer_id").notNull(),
+  serviceId: varchar("service_id").notNull(),
+  visitData: jsonb("visit_data").$type<Record<string, any>>().default({}),
   serviceDate: text("service_date").notNull(),
   nextReminderDate: text("next_reminder_date").notNull(),
   nextReminderMileage: integer("next_reminder_mileage"),
@@ -44,18 +58,21 @@ export const messageTemplates = pgTable("message_templates", {
 });
 
 export const insertCarTypeSchema = createInsertSchema(carTypes).omit({ id: true });
-export const insertOilTypeSchema = createInsertSchema(oilTypes).omit({ id: true });
-export const insertReminderRuleSchema = createInsertSchema(reminderRules).omit({ id: true });
-export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, reminded: true, createdAt: true });
+export const insertServiceSchema = createInsertSchema(services).omit({ id: true });
+export const insertServiceFieldSchema = createInsertSchema(serviceFields).omit({ id: true });
+export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, createdAt: true });
+export const insertVisitSchema = createInsertSchema(visits).omit({ id: true, reminded: true, createdAt: true });
 export const insertMessageTemplateSchema = createInsertSchema(messageTemplates).omit({ id: true });
 
 export type CarType = typeof carTypes.$inferSelect;
 export type InsertCarType = z.infer<typeof insertCarTypeSchema>;
-export type OilType = typeof oilTypes.$inferSelect;
-export type InsertOilType = z.infer<typeof insertOilTypeSchema>;
-export type ReminderRule = typeof reminderRules.$inferSelect;
-export type InsertReminderRule = z.infer<typeof insertReminderRuleSchema>;
+export type Service = typeof services.$inferSelect;
+export type InsertService = z.infer<typeof insertServiceSchema>;
+export type ServiceField = typeof serviceFields.$inferSelect;
+export type InsertServiceField = z.infer<typeof insertServiceFieldSchema>;
 export type Customer = typeof customers.$inferSelect;
 export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
+export type Visit = typeof visits.$inferSelect;
+export type InsertVisit = z.infer<typeof insertVisitSchema>;
 export type MessageTemplate = typeof messageTemplates.$inferSelect;
 export type InsertMessageTemplate = z.infer<typeof insertMessageTemplateSchema>;

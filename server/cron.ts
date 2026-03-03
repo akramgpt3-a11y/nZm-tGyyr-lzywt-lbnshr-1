@@ -16,44 +16,44 @@ export function startReminderCron() {
     log("Running daily reminder check...", "cron");
 
     try {
-      const dueCustomers = await storage.getCustomersDueToday();
-      if (dueCustomers.length === 0) {
-        log("No customers due for reminders today", "cron");
+      const dueVisits = await storage.getVisitsDueToday();
+      if (dueVisits.length === 0) {
+        log("No visits due for reminders today", "cron");
         return;
       }
 
       const template = await storage.getDefaultTemplate();
+      const allCustomers = await storage.getCustomers();
+      const allServices = await storage.getServices();
       const carTypes = await storage.getCarTypes();
-      const oilTypes = await storage.getOilTypes();
-
-      const defaultMsg = "مرحباً [اسم_العميل]، حان موعد تغيير زيت سيارتك [نوع_السيارة]. نتشرف بزيارتكم!";
+      const defaultMsg = "مرحباً [اسم_العميل]، حان موعد صيانة سيارتك [نوع_السيارة] ([اسم_الخدمة]). نتشرف بزيارتكم!";
       const messageTemplate = template?.template || defaultMsg;
 
-      for (const customer of dueCustomers) {
+      for (const visit of dueVisits) {
+        const customer = allCustomers.find(c => c.id === visit.customerId);
+        if (!customer) continue;
+        const service = allServices.find(s => s.id === visit.serviceId);
         const carType = carTypes.find(c => c.id === customer.carTypeId);
-        const oilType = oilTypes.find(o => o.id === customer.oilTypeId);
 
         const vars: Record<string, string> = {
           "اسم_العميل": customer.name,
           "نوع_السيارة": carType?.name || "",
-          "نوع_الزيت": oilType?.name || "",
           "رقم_اللوحة": customer.plateNumber,
           "الممشى": customer.currentMileage.toString(),
+          "اسم_الخدمة": service?.name || "",
         };
 
         const message = replaceTemplateVars(messageTemplate, vars);
-
         const whatsappSent = await whatsappManager.sendMessage(customer.phone, message);
-
         if (!whatsappSent) {
           sendSMS(customer.phone, message);
         }
 
-        await storage.markCustomerReminded(customer.id);
+        await storage.markVisitReminded(visit.id);
         log(`Reminder sent to ${customer.name} (${customer.phone})`, "cron");
       }
 
-      log(`Processed ${dueCustomers.length} reminders`, "cron");
+      log(`Processed ${dueVisits.length} reminders`, "cron");
     } catch (error) {
       log(`Cron error: ${error}`, "cron");
     }

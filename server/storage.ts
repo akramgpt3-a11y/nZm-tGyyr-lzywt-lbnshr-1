@@ -1,11 +1,12 @@
 import { eq } from "drizzle-orm";
 import { db } from "./db";
 import {
-  carTypes, oilTypes, reminderRules, customers, messageTemplates,
+  carTypes, services, serviceFields, customers, visits, messageTemplates,
   type CarType, type InsertCarType,
-  type OilType, type InsertOilType,
-  type ReminderRule, type InsertReminderRule,
+  type Service, type InsertService,
+  type ServiceField, type InsertServiceField,
   type Customer, type InsertCustomer,
+  type Visit, type InsertVisit,
   type MessageTemplate, type InsertMessageTemplate,
 } from "@shared/schema";
 
@@ -14,23 +15,29 @@ export interface IStorage {
   createCarType(data: InsertCarType): Promise<CarType>;
   deleteCarType(id: string): Promise<void>;
 
-  getOilTypes(): Promise<OilType[]>;
-  createOilType(data: InsertOilType): Promise<OilType>;
-  deleteOilType(id: string): Promise<void>;
+  getServices(): Promise<Service[]>;
+  getService(id: string): Promise<Service | undefined>;
+  createService(data: InsertService): Promise<Service>;
+  updateService(id: string, data: Partial<InsertService>): Promise<Service>;
+  deleteService(id: string): Promise<void>;
 
-  getReminderRules(): Promise<ReminderRule[]>;
-  getReminderRule(carTypeId: string, oilTypeId: string): Promise<ReminderRule | undefined>;
-  createReminderRule(data: InsertReminderRule): Promise<ReminderRule>;
-  updateReminderRule(id: string, data: Partial<InsertReminderRule>): Promise<ReminderRule>;
-  deleteReminderRule(id: string): Promise<void>;
+  getServiceFields(serviceId: string): Promise<ServiceField[]>;
+  getAllServiceFields(): Promise<ServiceField[]>;
+  createServiceField(data: InsertServiceField): Promise<ServiceField>;
+  updateServiceField(id: string, data: Partial<InsertServiceField>): Promise<ServiceField>;
+  deleteServiceField(id: string): Promise<void>;
 
   getCustomers(): Promise<Customer[]>;
   getCustomer(id: string): Promise<Customer | undefined>;
   createCustomer(data: InsertCustomer): Promise<Customer>;
   updateCustomer(id: string, data: Partial<InsertCustomer>): Promise<Customer>;
   deleteCustomer(id: string): Promise<void>;
-  getCustomersDueToday(): Promise<Customer[]>;
-  markCustomerReminded(id: string): Promise<void>;
+
+  getVisits(): Promise<Visit[]>;
+  getVisitsByCustomer(customerId: string): Promise<Visit[]>;
+  createVisit(data: InsertVisit): Promise<Visit>;
+  getVisitsDueToday(): Promise<Visit[]>;
+  markVisitReminded(id: string): Promise<void>;
 
   getMessageTemplates(): Promise<MessageTemplate[]>;
   getDefaultTemplate(): Promise<MessageTemplate | undefined>;
@@ -43,104 +50,101 @@ export class DatabaseStorage implements IStorage {
   async getCarTypes(): Promise<CarType[]> {
     return db.select().from(carTypes);
   }
-
   async createCarType(data: InsertCarType): Promise<CarType> {
     const [result] = await db.insert(carTypes).values(data).returning();
     return result;
   }
-
   async deleteCarType(id: string): Promise<void> {
     await db.delete(carTypes).where(eq(carTypes.id, id));
   }
 
-  async getOilTypes(): Promise<OilType[]> {
-    return db.select().from(oilTypes);
+  async getServices(): Promise<Service[]> {
+    return db.select().from(services);
   }
-
-  async createOilType(data: InsertOilType): Promise<OilType> {
-    const [result] = await db.insert(oilTypes).values(data).returning();
+  async getService(id: string): Promise<Service | undefined> {
+    const [result] = await db.select().from(services).where(eq(services.id, id));
     return result;
   }
-
-  async deleteOilType(id: string): Promise<void> {
-    await db.delete(oilTypes).where(eq(oilTypes.id, id));
-  }
-
-  async getReminderRules(): Promise<ReminderRule[]> {
-    return db.select().from(reminderRules);
-  }
-
-  async getReminderRule(carTypeId: string, oilTypeId: string): Promise<ReminderRule | undefined> {
-    const [result] = await db.select().from(reminderRules)
-      .where(eq(reminderRules.carTypeId, carTypeId))
-      .limit(1);
-    if (result && result.oilTypeId === oilTypeId) return result;
-    const results = await db.select().from(reminderRules)
-      .where(eq(reminderRules.oilTypeId, oilTypeId));
-    return results.find(r => r.carTypeId === carTypeId);
-  }
-
-  async createReminderRule(data: InsertReminderRule): Promise<ReminderRule> {
-    const [result] = await db.insert(reminderRules).values(data).returning();
+  async createService(data: InsertService): Promise<Service> {
+    const [result] = await db.insert(services).values(data).returning();
     return result;
   }
-
-  async updateReminderRule(id: string, data: Partial<InsertReminderRule>): Promise<ReminderRule> {
-    const [result] = await db.update(reminderRules).set(data).where(eq(reminderRules.id, id)).returning();
+  async updateService(id: string, data: Partial<InsertService>): Promise<Service> {
+    const [result] = await db.update(services).set(data).where(eq(services.id, id)).returning();
     return result;
   }
+  async deleteService(id: string): Promise<void> {
+    await db.delete(serviceFields).where(eq(serviceFields.serviceId, id));
+    await db.delete(services).where(eq(services.id, id));
+  }
 
-  async deleteReminderRule(id: string): Promise<void> {
-    await db.delete(reminderRules).where(eq(reminderRules.id, id));
+  async getServiceFields(serviceId: string): Promise<ServiceField[]> {
+    return db.select().from(serviceFields).where(eq(serviceFields.serviceId, serviceId));
+  }
+  async getAllServiceFields(): Promise<ServiceField[]> {
+    return db.select().from(serviceFields);
+  }
+  async createServiceField(data: InsertServiceField): Promise<ServiceField> {
+    const [result] = await db.insert(serviceFields).values(data).returning();
+    return result;
+  }
+  async updateServiceField(id: string, data: Partial<InsertServiceField>): Promise<ServiceField> {
+    const [result] = await db.update(serviceFields).set(data).where(eq(serviceFields.id, id)).returning();
+    return result;
+  }
+  async deleteServiceField(id: string): Promise<void> {
+    await db.delete(serviceFields).where(eq(serviceFields.id, id));
   }
 
   async getCustomers(): Promise<Customer[]> {
     return db.select().from(customers);
   }
-
   async getCustomer(id: string): Promise<Customer | undefined> {
     const [result] = await db.select().from(customers).where(eq(customers.id, id));
     return result;
   }
-
   async createCustomer(data: InsertCustomer): Promise<Customer> {
     const [result] = await db.insert(customers).values(data).returning();
     return result;
   }
-
   async updateCustomer(id: string, data: Partial<InsertCustomer>): Promise<Customer> {
     const [result] = await db.update(customers).set(data).where(eq(customers.id, id)).returning();
     return result;
   }
-
   async deleteCustomer(id: string): Promise<void> {
     await db.delete(customers).where(eq(customers.id, id));
   }
 
-  async getCustomersDueToday(): Promise<Customer[]> {
-    const today = new Date().toISOString().split("T")[0];
-    const all = await db.select().from(customers);
-    return all.filter(c => c.nextReminderDate <= today && !c.reminded);
+  async getVisits(): Promise<Visit[]> {
+    return db.select().from(visits);
   }
-
-  async markCustomerReminded(id: string): Promise<void> {
-    await db.update(customers).set({ reminded: true }).where(eq(customers.id, id));
+  async getVisitsByCustomer(customerId: string): Promise<Visit[]> {
+    return db.select().from(visits).where(eq(visits.customerId, customerId));
+  }
+  async createVisit(data: InsertVisit): Promise<Visit> {
+    const [result] = await db.insert(visits).values(data).returning();
+    return result;
+  }
+  async getVisitsDueToday(): Promise<Visit[]> {
+    const today = new Date().toISOString().split("T")[0];
+    const all = await db.select().from(visits);
+    return all.filter(v => v.nextReminderDate <= today && !v.reminded);
+  }
+  async markVisitReminded(id: string): Promise<void> {
+    await db.update(visits).set({ reminded: true }).where(eq(visits.id, id));
   }
 
   async getMessageTemplates(): Promise<MessageTemplate[]> {
     return db.select().from(messageTemplates);
   }
-
   async getDefaultTemplate(): Promise<MessageTemplate | undefined> {
     const [result] = await db.select().from(messageTemplates).where(eq(messageTemplates.isDefault, true));
     return result;
   }
-
   async createMessageTemplate(data: InsertMessageTemplate): Promise<MessageTemplate> {
     const [result] = await db.insert(messageTemplates).values(data).returning();
     return result;
   }
-
   async updateMessageTemplate(id: string, data: Partial<InsertMessageTemplate>): Promise<MessageTemplate> {
     if (data.isDefault) {
       await db.update(messageTemplates).set({ isDefault: false }).where(eq(messageTemplates.isDefault, true));
@@ -148,7 +152,6 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db.update(messageTemplates).set(data).where(eq(messageTemplates.id, id)).returning();
     return result;
   }
-
   async deleteMessageTemplate(id: string): Promise<void> {
     await db.delete(messageTemplates).where(eq(messageTemplates.id, id));
   }

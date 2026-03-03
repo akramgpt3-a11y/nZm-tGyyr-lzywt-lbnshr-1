@@ -1,178 +1,143 @@
 import { useQuery } from "@tanstack/react-query";
-import { Card, CardContent } from "@/components/ui/card";
+import { FaCar, FaOilCan, FaWrench, FaCalendarAlt, FaUsers, FaBell } from "react-icons/fa";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, Car, Droplets, Bell, AlertTriangle, CheckCircle } from "lucide-react";
-import type { Customer, CarType, OilType } from "@shared/schema";
+import { Link } from "wouter";
+import type { Customer, Visit, Service, CarType } from "@shared/schema";
 
 export default function Dashboard() {
-  const { data: customers = [], isLoading: loadingCustomers } = useQuery<Customer[]>({
-    queryKey: ["/api/customers"],
-  });
-  const { data: carTypes = [] } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
-  const { data: oilTypes = [] } = useQuery<OilType[]>({ queryKey: ["/api/oil-types"] });
+  const { data: customers, isLoading: loadingC } = useQuery<Customer[]>({ queryKey: ["/api/customers"] });
+  const { data: visits, isLoading: loadingV } = useQuery<Visit[]>({ queryKey: ["/api/visits"] });
+  const { data: services } = useQuery<Service[]>({ queryKey: ["/api/services"] });
+  const { data: carTypes } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
+
+  const isLoading = loadingC || loadingV;
 
   const today = new Date().toISOString().split("T")[0];
-  const dueCustomers = customers.filter((c) => c.nextReminderDate <= today && !c.reminded);
-  const upcomingCustomers = customers.filter((c) => {
-    const reminderDate = new Date(c.nextReminderDate);
-    const weekFromNow = new Date();
-    weekFromNow.setDate(weekFromNow.getDate() + 7);
-    return reminderDate > new Date(today) && reminderDate <= weekFromNow;
-  });
+  const dueVisits = visits?.filter(v => v.nextReminderDate <= today && !v.reminded) || [];
+  const todayVisits = visits?.filter(v => v.serviceDate === today) || [];
 
-  const stats = [
-    { label: "إجمالي العملاء", value: customers.length, icon: Users, color: "#004A99" },
-    { label: "أنواع السيارات", value: carTypes.length, icon: Car, color: "#2E86C1" },
-    { label: "أنواع الزيوت", value: oilTypes.length, icon: Droplets, color: "#E67E22" },
-    { label: "تنبيهات اليوم", value: dueCustomers.length, icon: Bell, color: "#D35400" },
-  ];
-
-  const getCarName = (id: string) => carTypes.find((c) => c.id === id)?.name || "-";
-  const getOilName = (id: string) => oilTypes.find((o) => o.id === id)?.name || "-";
-
-  if (loadingCustomers) {
-    return (
-      <div className="p-4 md:p-6 space-y-6">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-28 rounded-md" />
-          ))}
-        </div>
-        <Skeleton className="h-64 rounded-md" />
-      </div>
-    );
-  }
+  const getCarTypeName = (id: string) => carTypes?.find(c => c.id === id)?.name || "";
+  const getServiceName = (id: string) => services?.find(s => s.id === id)?.name || "";
 
   return (
-    <div className="p-4 md:p-6 space-y-6">
-      <div>
-        <h2 className="text-xl md:text-2xl font-bold mb-1" style={{ color: "#004A99" }} data-testid="text-dashboard-title">لوحة التحكم</h2>
-        <p className="text-sm text-muted-foreground">نظرة عامة على بيانات المحل</p>
+    <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl font-bold" style={{ color: "#004A99" }} data-testid="text-page-title">لوحة التحكم</h2>
+        <Link href="/add-visit">
+          <Button className="flex items-center gap-2 px-5 py-2.5 rounded-xl text-white text-sm font-bold"
+            style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }}
+            data-testid="button-quick-add"
+          >
+            <FaWrench className="w-4 h-4" />
+            زيارة جديدة
+          </Button>
+        </Link>
       </div>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
-        {stats.map((stat) => (
-          <Card key={stat.label} className="relative overflow-visible">
-            <CardContent className="p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-1">
-                  <p className="text-xs text-muted-foreground">{stat.label}</p>
-                  <p className="text-2xl md:text-3xl font-bold" style={{ color: stat.color }} data-testid={`stat-${stat.label}`}>
-                    {stat.value}
-                  </p>
-                </div>
-                <div className="w-9 h-9 rounded-md flex items-center justify-center" style={{ backgroundColor: stat.color + "15" }}>
-                  <stat.icon className="w-4 h-4" style={{ color: stat.color }} />
-                </div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <StatCard icon={<FaUsers className="w-5 h-5" />} label="إجمالي العملاء" value={isLoading ? null : customers?.length || 0} color="#004A99" testId="stat-customers" />
+        <StatCard icon={<FaOilCan className="w-5 h-5" />} label="إجمالي الزيارات" value={isLoading ? null : visits?.length || 0} color="#2E86C1" testId="stat-visits" />
+        <StatCard icon={<FaCalendarAlt className="w-5 h-5" />} label="زيارات اليوم" value={isLoading ? null : todayVisits.length} color="#D35400" testId="stat-today" />
+        <StatCard icon={<FaBell className="w-5 h-5" />} label="تذكيرات مستحقة" value={isLoading ? null : dueVisits.length} color="#E67E22" testId="stat-due" />
       </div>
 
-      {dueCustomers.length > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-4">
-              <AlertTriangle className="w-5 h-5" style={{ color: "#D35400" }} />
-              <h3 className="font-bold" style={{ color: "#D35400" }}>عملاء يحتاجون تذكير اليوم</h3>
-              <Badge variant="destructive" className="mr-auto">{dueCustomers.length}</Badge>
-            </div>
-            <div className="space-y-3">
-              {dueCustomers.map((customer) => (
-                <div key={customer.id} className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-md bg-muted/50" data-testid={`due-customer-${customer.id}`}>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm truncate">{customer.name}</p>
-                    <p className="text-xs text-muted-foreground">{customer.phone} - {customer.plateNumber}</p>
+      {dueVisits.length > 0 && (
+        <Card className="border-r-4 animate-slideUp" style={{ borderRightColor: "#D35400" }}>
+          <CardHeader className="py-3 px-4">
+            <CardTitle className="text-sm font-bold flex items-center gap-2" style={{ color: "#D35400" }}>
+              <FaBell className="w-4 h-4" />
+              تذكيرات مستحقة ({dueVisits.length})
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="px-4 pb-3 space-y-2">
+            {dueVisits.slice(0, 5).map(visit => {
+              const cust = customers?.find(c => c.id === visit.customerId);
+              return cust ? (
+                <div key={visit.id} className="flex items-center justify-between p-2 rounded-lg bg-orange-50 dark:bg-orange-950/20" data-testid={`due-visit-${visit.id}`}>
+                  <div className="flex items-center gap-2">
+                    <FaCar className="w-3.5 h-3.5" style={{ color: "#D35400" }} />
+                    <span className="text-sm font-medium">{cust.name}</span>
+                    <span className="text-xs text-muted-foreground">- {getServiceName(visit.serviceId)}</span>
                   </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <Badge variant="outline" className="text-xs">{getCarName(customer.carTypeId)}</Badge>
-                    <Badge variant="outline" className="text-xs">{getOilName(customer.oilTypeId)}</Badge>
-                  </div>
+                  <Badge variant="outline" className="text-xs" style={{ borderColor: "#D35400", color: "#D35400" }}>
+                    {visit.nextReminderDate}
+                  </Badge>
                 </div>
-              ))}
-            </div>
+              ) : null;
+            })}
           </CardContent>
         </Card>
       )}
 
-      {upcomingCustomers.length > 0 && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-2 mb-4">
-              <Bell className="w-5 h-5" style={{ color: "#E67E22" }} />
-              <h3 className="font-bold" style={{ color: "#E67E22" }}>تذكيرات قادمة (7 أيام)</h3>
-              <Badge className="mr-auto" style={{ backgroundColor: "#E67E22" }}>{upcomingCustomers.length}</Badge>
-            </div>
+      <Card className="animate-slideUp">
+        <CardHeader className="py-3 px-4">
+          <CardTitle className="text-sm font-bold flex items-center gap-2" style={{ color: "#004A99" }}>
+            <FaCalendarAlt className="w-4 h-4" />
+            آخر الزيارات
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="px-4 pb-3">
+          {isLoading ? (
             <div className="space-y-3">
-              {upcomingCustomers.map((customer) => (
-                <div key={customer.id} className="flex flex-col sm:flex-row sm:items-center gap-2 p-3 rounded-md bg-muted/50" data-testid={`upcoming-customer-${customer.id}`}>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-sm truncate">{customer.name}</p>
-                    <p className="text-xs text-muted-foreground">{customer.nextReminderDate}</p>
-                  </div>
-                  <Badge variant="outline" className="text-xs">{getCarName(customer.carTypeId)}</Badge>
-                </div>
-              ))}
+              {[1, 2, 3].map(i => <Skeleton key={i} className="h-16 w-full rounded-lg" />)}
             </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex items-center gap-2 mb-4">
-            <Users className="w-5 h-5" style={{ color: "#004A99" }} />
-            <h3 className="font-bold" style={{ color: "#004A99" }}>آخر العملاء المسجلين</h3>
-          </div>
-          {customers.length === 0 ? (
-            <div className="text-center py-8">
-              <Users className="w-12 h-12 mx-auto mb-3 text-muted-foreground/30" />
-              <p className="text-muted-foreground text-sm">لا يوجد عملاء مسجلين بعد</p>
-              <p className="text-xs text-muted-foreground/70 mt-1">ابدأ بإضافة عميل جديد من القائمة</p>
-            </div>
+          ) : !visits?.length ? (
+            <p className="text-center py-8 text-muted-foreground text-sm">لا توجد زيارات بعد</p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead>
-                  <tr className="border-b">
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs">الاسم</th>
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs hidden sm:table-cell">الجوال</th>
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs hidden md:table-cell">اللوحة</th>
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs">السيارة</th>
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs hidden sm:table-cell">التذكير</th>
-                    <th className="text-right py-2 px-2 font-semibold text-muted-foreground text-xs">الحالة</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {customers.slice(0, 10).map((c) => (
-                    <tr key={c.id} className="border-b last:border-0" data-testid={`row-customer-${c.id}`}>
-                      <td className="py-2 px-2 font-medium">{c.name}</td>
-                      <td className="py-2 px-2 hidden sm:table-cell text-muted-foreground">{c.phone}</td>
-                      <td className="py-2 px-2 hidden md:table-cell text-muted-foreground">{c.plateNumber}</td>
-                      <td className="py-2 px-2">{getCarName(c.carTypeId)}</td>
-                      <td className="py-2 px-2 hidden sm:table-cell text-muted-foreground">{c.nextReminderDate}</td>
-                      <td className="py-2 px-2">
-                        {c.reminded ? (
-                          <Badge variant="outline" className="text-xs gap-1">
-                            <CheckCircle className="w-3 h-3" style={{ color: "#27ae60" }} />
-                            تم
-                          </Badge>
-                        ) : c.nextReminderDate <= today ? (
-                          <Badge variant="destructive" className="text-xs">مستحق</Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-xs" style={{ color: "#2E86C1" }}>قادم</Badge>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="space-y-2">
+              {visits.sort((a, b) => (b.serviceDate > a.serviceDate ? 1 : -1)).slice(0, 10).map(visit => {
+                const cust = customers?.find(c => c.id === visit.customerId);
+                return (
+                  <div key={visit.id} className="flex items-center justify-between p-3 rounded-lg border bg-card hover:shadow-md transition-shadow duration-200" data-testid={`visit-row-${visit.id}`}>
+                    <div className="flex items-center gap-3">
+                      <div className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: "linear-gradient(135deg, #004A9920, #2E86C120)" }}>
+                        <FaCar className="w-4 h-4" style={{ color: "#004A99" }} />
+                      </div>
+                      <div>
+                        <p className="text-sm font-bold">{cust?.name || "—"}</p>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                          <span>{getCarTypeName(cust?.carTypeId || "")}</span>
+                          <span>•</span>
+                          <span>{cust?.plateNumber}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-left">
+                      <Badge className="text-xs mb-1" style={{ background: "#2E86C1" }}>{getServiceName(visit.serviceId)}</Badge>
+                      <p className="text-xs text-muted-foreground">{visit.serviceDate}</p>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
           )}
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function StatCard({ icon, label, value, color, testId }: { icon: React.ReactNode; label: string; value: number | null; color: string; testId: string }) {
+  return (
+    <Card className="hover:shadow-lg transition-all duration-200 hover:-translate-y-0.5" data-testid={testId}>
+      <CardContent className="p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl flex items-center justify-center" style={{ backgroundColor: `${color}15` }}>
+            <span style={{ color }}>{icon}</span>
+          </div>
+          <div>
+            {value === null ? (
+              <Skeleton className="h-6 w-10 mb-1" />
+            ) : (
+              <p className="text-2xl font-bold" style={{ color }}>{value}</p>
+            )}
+            <p className="text-xs text-muted-foreground">{label}</p>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
