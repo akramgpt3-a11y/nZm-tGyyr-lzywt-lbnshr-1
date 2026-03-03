@@ -1,24 +1,55 @@
 import { useQuery } from "@tanstack/react-query";
-import { FaCar, FaOilCan, FaWrench, FaCalendarAlt, FaUsers, FaBell, FaFire } from "react-icons/fa";
+import { FaCar, FaOilCan, FaWrench, FaCalendarAlt, FaUsers, FaBell, FaFire, FaChartLine, FaExclamationTriangle } from "react-icons/fa";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Link } from "wouter";
+import { Link, useLocation } from "wouter";
+import { useAuth } from "@/lib/auth";
 import type { Customer, Visit, Service, CarType, CustomerCar } from "@shared/schema";
 
 export default function Dashboard() {
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
   const { data: customers, isLoading: loadingC } = useQuery<Customer[]>({ queryKey: ["/api/customers"] });
   const { data: visits, isLoading: loadingV } = useQuery<Visit[]>({ queryKey: ["/api/visits"] });
   const { data: services } = useQuery<Service[]>({ queryKey: ["/api/services"] });
   const { data: carTypes } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
   const { data: allCars } = useQuery<CustomerCar[]>({ queryKey: ["/api/customer-cars"] });
+  const { data: trialStart } = useQuery<{ value: string | null }>({ queryKey: ["/api/settings", "trial_start_date"] });
+  const { data: trialDays } = useQuery<{ value: string | null }>({ queryKey: ["/api/settings", "trial_days"] });
 
   const isLoading = loadingC || loadingV;
 
   const today = new Date().toISOString().split("T")[0];
+  const todayDate = new Date();
   const dueVisits = visits?.filter(v => v.nextReminderDate <= today && !v.reminded) || [];
   const todayVisits = visits?.filter(v => v.serviceDate === today) || [];
+
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  const thirtyDaysAgoStr = thirtyDaysAgo.toISOString().split("T")[0];
+
+  const lostCustomers = customers?.filter(c => {
+    const custVisits = visits?.filter(v => v.customerId === c.id) || [];
+    if (custVisits.length === 0) return false;
+    const lastVisit = custVisits.sort((a, b) => (b.serviceDate > a.serviceDate ? 1 : -1))[0];
+    return lastVisit.nextReminderDate < thirtyDaysAgoStr && !lastVisit.reminded;
+  }) || [];
+
+  const returnedCustomers = customers?.filter(c => {
+    const custVisits = visits?.filter(v => v.customerId === c.id) || [];
+    return custVisits.length > 1;
+  }) || [];
+  const roiPercent = customers?.length ? Math.round((returnedCustomers.length / customers.length) * 100) : 0;
+
+  let trialDaysLeft = 0;
+  if (trialStart?.value && trialDays?.value) {
+    const start = new Date(trialStart.value);
+    const totalDays = parseInt(trialDays.value);
+    const elapsed = Math.floor((todayDate.getTime() - start.getTime()) / (1000 * 60 * 60 * 24));
+    trialDaysLeft = Math.max(0, totalDays - elapsed);
+  }
 
   const getCarTypeName = (carId: string) => {
     const car = allCars?.find(c => c.id === carId);
@@ -29,6 +60,12 @@ export default function Dashboard() {
 
   return (
     <div className="p-4 sm:p-6 space-y-6 animate-fadeIn">
+      {user?.role === "admin" && trialDaysLeft > 0 && (
+        <div className="p-3 rounded-xl text-white text-sm font-bold text-center animate-pulse-glow" style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }} data-testid="trial-banner">
+          متبقي {trialDaysLeft} يوماً في الفترة التجريبية المجانية
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2">
           <FaFire className="w-5 h-5 animate-flicker" style={{ color: "#D35400" }} />
@@ -46,10 +83,37 @@ export default function Dashboard() {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard icon={<FaUsers className="w-5 h-5" />} label="إجمالي العملاء" value={isLoading ? null : customers?.length || 0} color="#004A99" testId="stat-customers" />
+        <div onClick={() => navigate("/customers")} className="cursor-pointer">
+          <StatCard icon={<FaUsers className="w-5 h-5" />} label="إجمالي العملاء" value={isLoading ? null : customers?.length || 0} color="#004A99" testId="stat-customers" />
+        </div>
         <StatCard icon={<FaOilCan className="w-5 h-5 animate-oil-drop" />} label="إجمالي الزيارات" value={isLoading ? null : visits?.length || 0} color="#2E86C1" testId="stat-visits" />
         <StatCard icon={<FaCalendarAlt className="w-5 h-5" />} label="زيارات اليوم" value={isLoading ? null : todayVisits.length} color="#D35400" testId="stat-today" />
         <StatCard icon={<FaBell className="w-5 h-5 animate-flicker" />} label="تذكيرات مستحقة" value={isLoading ? null : dueVisits.length} color="#E67E22" testId="stat-due" />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <Card className="hover:shadow-lg transition-all cursor-pointer" onClick={() => navigate("/customers")} data-testid="card-roi">
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: "linear-gradient(135deg, #004A9920, #2E86C120)" }}>
+              <FaChartLine className="w-5 h-5" style={{ color: "#004A99" }} />
+            </div>
+            <div>
+              <p className="text-2xl font-bold" style={{ color: "#004A99" }}>{roiPercent}%</p>
+              <p className="text-xs text-muted-foreground">عملاء عادوا بفضل التطبيق ({returnedCustomers.length})</p>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="hover:shadow-lg transition-all cursor-pointer" onClick={() => navigate("/customers")} data-testid="card-lost">
+          <CardContent className="p-4 flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl flex items-center justify-center" style={{ background: "#D3540015" }}>
+              <FaExclamationTriangle className="w-5 h-5 animate-flicker" style={{ color: "#D35400" }} />
+            </div>
+            <div>
+              <p className="text-2xl font-bold" style={{ color: "#D35400" }}>{lostCustomers.length}</p>
+              <p className="text-xs text-muted-foreground">عملاء متسربون (تجاوزوا 30 يوم)</p>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {dueVisits.length > 0 && (

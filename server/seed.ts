@@ -1,8 +1,19 @@
 import { storage } from "./storage";
 import { log } from "./index";
+import bcrypt from "bcryptjs";
 
 export async function seedDatabase() {
   try {
+    const existingUsers = await storage.getUsers();
+    if (existingUsers.length === 0) {
+      log("Creating default users...", "seed");
+      const adminHash = await bcrypt.hash("admin123", 10);
+      await storage.createUser({ username: "admin", passwordHash: adminHash, name: "المدير", role: "admin", isActive: true });
+      const workerHash = await bcrypt.hash("worker123", 10);
+      await storage.createUser({ username: "worker", passwordHash: workerHash, name: "العامل", role: "worker", isActive: true });
+      log("Default users created (admin/admin123, worker/worker123)", "seed");
+    }
+
     const existingServices = await storage.getServices();
     if (existingServices.length > 0) {
       const existingCustomers = await storage.getCustomers();
@@ -122,12 +133,15 @@ export async function seedDatabase() {
     if (existing.length === 0) {
       await storage.createMessageTemplate({
         name: "رسالة التذكير الأساسية",
-        template: "مرحباً [اسم_العميل]، حان موعد صيانة سيارتك [نوع_السيارة] ([اسم_الخدمة]). الممشى الحالي: [الممشى] كم. نتشرف بزيارتكم!",
+        template: "مرحباً [اسم_العميل]، حان موعد صيانة سيارتك [نوع_السيارة] ([اسم_الخدمة]). الممشى الحالي: [الممشى] كم. نتشرف بزيارتكم!\n\n(لإيقاف رسائل التذكير، أرسل: قف)",
         isDefault: true,
       });
     }
 
     await storage.setSetting("country_code", "967");
+    await storage.setSetting("trial_start_date", new Date().toISOString().split("T")[0]);
+    await storage.setSetting("trial_days", "60");
+    await storage.setSetting("support_phone", "967770000000");
 
     log("Database seeded successfully", "seed");
   } catch (error) {

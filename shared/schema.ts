@@ -3,6 +3,17 @@ import { pgTable, text, varchar, integer, boolean, jsonb, timestamp, real } from
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
+export const users = pgTable("users", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  username: text("username").notNull().unique(),
+  passwordHash: text("password_hash").notNull(),
+  name: text("name").notNull(),
+  role: text("role").notNull().default("worker"),
+  isActive: boolean("is_active").notNull().default(true),
+  points: integer("points").notNull().default(0),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
 export const carTypes = pgTable("car_types", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
@@ -35,6 +46,9 @@ export const customers = pgTable("customers", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   name: text("name").notNull(),
   phone: text("phone").notNull(),
+  optOutReminders: boolean("opt_out_reminders").notNull().default(false),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -44,6 +58,8 @@ export const customerCars = pgTable("customer_cars", {
   carTypeId: varchar("car_type_id").notNull(),
   plateNumber: text("plate_number").notNull(),
   currentMileage: integer("current_mileage").notNull().default(0),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -59,6 +75,20 @@ export const visits = pgTable("visits", {
   nextReminderDate: text("next_reminder_date").notNull(),
   nextReminderMileage: integer("next_reminder_mileage"),
   reminded: boolean("reminded").default(false),
+  createdBy: varchar("created_by"),
+  deletedAt: timestamp("deleted_at"),
+  deletedBy: varchar("deleted_by"),
+  createdAt: timestamp("created_at").defaultNow(),
+});
+
+export const activityLog = pgTable("activity_log", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  userName: text("user_name").notNull(),
+  action: text("action").notNull(),
+  entityType: text("entity_type").notNull(),
+  entityId: varchar("entity_id"),
+  details: text("details"),
   createdAt: timestamp("created_at").defaultNow(),
 });
 
@@ -75,14 +105,17 @@ export const messageTemplates = pgTable("message_templates", {
   isDefault: boolean("is_default").default(false),
 });
 
+export const insertUserSchema = createInsertSchema(users).omit({ id: true, createdAt: true, points: true });
 export const insertCarTypeSchema = createInsertSchema(carTypes).omit({ id: true });
 export const insertServiceSchema = createInsertSchema(services).omit({ id: true });
 export const insertServiceFieldSchema = createInsertSchema(serviceFields).omit({ id: true });
-export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, createdAt: true });
-export const insertCustomerCarSchema = createInsertSchema(customerCars).omit({ id: true, createdAt: true });
-export const insertVisitSchema = createInsertSchema(visits).omit({ id: true, reminded: true, createdAt: true });
+export const insertCustomerSchema = createInsertSchema(customers).omit({ id: true, createdAt: true, deletedAt: true, deletedBy: true, optOutReminders: true });
+export const insertCustomerCarSchema = createInsertSchema(customerCars).omit({ id: true, createdAt: true, deletedAt: true, deletedBy: true });
+export const insertVisitSchema = createInsertSchema(visits).omit({ id: true, reminded: true, createdAt: true, deletedAt: true, deletedBy: true });
 export const insertMessageTemplateSchema = createInsertSchema(messageTemplates).omit({ id: true });
 
+export type User = typeof users.$inferSelect;
+export type InsertUser = z.infer<typeof insertUserSchema>;
 export type CarType = typeof carTypes.$inferSelect;
 export type InsertCarType = z.infer<typeof insertCarTypeSchema>;
 export type Service = typeof services.$inferSelect;
@@ -98,3 +131,4 @@ export type InsertVisit = z.infer<typeof insertVisitSchema>;
 export type AppSetting = typeof appSettings.$inferSelect;
 export type MessageTemplate = typeof messageTemplates.$inferSelect;
 export type InsertMessageTemplate = z.infer<typeof insertMessageTemplateSchema>;
+export type ActivityLogEntry = typeof activityLog.$inferSelect;

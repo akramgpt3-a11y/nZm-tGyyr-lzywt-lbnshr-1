@@ -1,7 +1,9 @@
-import { eq } from "drizzle-orm";
+import { eq, isNull, isNotNull, and } from "drizzle-orm";
 import { db } from "./db";
 import {
-  carTypes, services, serviceFields, customers, customerCars, visits, messageTemplates, appSettings,
+  users, carTypes, services, serviceFields, customers, customerCars, visits,
+  messageTemplates, appSettings, activityLog,
+  type User, type InsertUser,
   type CarType, type InsertCarType,
   type Service, type InsertService,
   type ServiceField, type InsertServiceField,
@@ -10,9 +12,17 @@ import {
   type Visit, type InsertVisit,
   type AppSetting,
   type MessageTemplate, type InsertMessageTemplate,
+  type ActivityLogEntry,
 } from "@shared/schema";
 
 export interface IStorage {
+  getUser(id: string): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  getUsers(): Promise<User[]>;
+  createUser(data: InsertUser): Promise<User>;
+  updateUser(id: string, data: Partial<User>): Promise<User>;
+  addUserPoints(id: string, points: number): Promise<void>;
+
   getCarTypes(): Promise<CarType[]>;
   createCarType(data: InsertCarType): Promise<CarType>;
   deleteCarType(id: string): Promise<void>;
@@ -33,13 +43,16 @@ export interface IStorage {
   getCustomer(id: string): Promise<Customer | undefined>;
   createCustomer(data: InsertCustomer): Promise<Customer>;
   updateCustomer(id: string, data: Partial<InsertCustomer>): Promise<Customer>;
-  deleteCustomer(id: string): Promise<void>;
+  softDeleteCustomer(id: string, deletedBy: string): Promise<void>;
+  getDeletedCustomers(): Promise<Customer[]>;
+  restoreCustomer(id: string): Promise<void>;
 
   getCustomerCars(customerId: string): Promise<CustomerCar[]>;
   getAllCustomerCars(): Promise<CustomerCar[]>;
   getCustomerCar(id: string): Promise<CustomerCar | undefined>;
   createCustomerCar(data: InsertCustomerCar): Promise<CustomerCar>;
   updateCustomerCar(id: string, data: Partial<InsertCustomerCar>): Promise<CustomerCar>;
+  softDeleteCustomerCar(id: string, deletedBy: string): Promise<void>;
 
   getVisits(): Promise<Visit[]>;
   getVisitsByCustomer(customerId: string): Promise<Visit[]>;
@@ -47,6 +60,9 @@ export interface IStorage {
   createVisit(data: InsertVisit): Promise<Visit>;
   getVisitsDueToday(): Promise<Visit[]>;
   markVisitReminded(id: string): Promise<void>;
+  softDeleteVisit(id: string, deletedBy: string): Promise<void>;
+  getDeletedVisits(): Promise<Visit[]>;
+  restoreVisit(id: string): Promise<void>;
 
   getSetting(key: string): Promise<string | undefined>;
   setSetting(key: string, value: string): Promise<void>;
@@ -56,9 +72,38 @@ export interface IStorage {
   createMessageTemplate(data: InsertMessageTemplate): Promise<MessageTemplate>;
   updateMessageTemplate(id: string, data: Partial<InsertMessageTemplate>): Promise<MessageTemplate>;
   deleteMessageTemplate(id: string): Promise<void>;
+
+  logActivity(entry: { userId: string; userName: string; action: string; entityType: string; entityId?: string; details?: string }): Promise<void>;
+  getActivityLog(): Promise<ActivityLogEntry[]>;
 }
 
 export class DatabaseStorage implements IStorage {
+  async getUser(id: string): Promise<User | undefined> {
+    const [result] = await db.select().from(users).where(eq(users.id, id));
+    return result;
+  }
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [result] = await db.select().from(users).where(eq(users.username, username));
+    return result;
+  }
+  async getUsers(): Promise<User[]> {
+    return db.select().from(users);
+  }
+  async createUser(data: InsertUser): Promise<User> {
+    const [result] = await db.insert(users).values(data).returning();
+    return result;
+  }
+  async updateUser(id: string, data: Partial<User>): Promise<User> {
+    const [result] = await db.update(users).set(data).where(eq(users.id, id)).returning();
+    return result;
+  }
+  async addUserPoints(id: string, points: number): Promise<void> {
+    const user = await this.getUser(id);
+    if (user) {
+      await db.update(users).set({ points: user.points + points }).where(eq(users.id, id));
+    }
+  }
+
   async getCarTypes(): Promise<CarType[]> {
     return db.select().from(carTypes);
   }
@@ -109,7 +154,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async getCustomers(): Promise<Customer[]> {
-    return db.select().from(customers);
+    return db.select().from(customers).where(isNull(customers.deletedAt));
   }
   async getCustomer(id: string): Promise<Customer | undefined> {
     const [result] = await db.select().from(customers).where(eq(customers.id, id));
@@ -123,15 +168,21 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db.update(customers).set(data).where(eq(customers.id, id)).returning();
     return result;
   }
-  async deleteCustomer(id: string): Promise<void> {
-    await db.delete(customers).where(eq(customers.id, id));
+  async softDeleteCustomer(id: string, deletedBy: string): Promise<void> {
+    await db.update(customers).set({ deletedAt: new Date(), deletedBy }).where(eq(customers.id, id));
+  }
+  async getDeletedCustomers(): Promise<Customer[]> {
+    return db.select().from(customers).where(isNotNull(customers.deletedAt));
+  }
+  async restoreCustomer(id: string): Promise<void> {
+    await db.update(customers).set({ deletedAt: null, deletedBy: null }).where(eq(customers.id, id));
   }
 
   async getCustomerCars(customerId: string): Promise<CustomerCar[]> {
-    return db.select().from(customerCars).where(eq(customerCars.customerId, customerId));
+    return db.select().from(customerCars).where(and(eq(customerCars.customerId, customerId), isNull(customerCars.deletedAt)));
   }
   async getAllCustomerCars(): Promise<CustomerCar[]> {
-    return db.select().from(customerCars);
+    return db.select().from(customerCars).where(isNull(customerCars.deletedAt));
   }
   async getCustomerCar(id: string): Promise<CustomerCar | undefined> {
     const [result] = await db.select().from(customerCars).where(eq(customerCars.id, id));
@@ -145,15 +196,18 @@ export class DatabaseStorage implements IStorage {
     const [result] = await db.update(customerCars).set(data).where(eq(customerCars.id, id)).returning();
     return result;
   }
+  async softDeleteCustomerCar(id: string, deletedBy: string): Promise<void> {
+    await db.update(customerCars).set({ deletedAt: new Date(), deletedBy }).where(eq(customerCars.id, id));
+  }
 
   async getVisits(): Promise<Visit[]> {
-    return db.select().from(visits);
+    return db.select().from(visits).where(isNull(visits.deletedAt));
   }
   async getVisitsByCustomer(customerId: string): Promise<Visit[]> {
-    return db.select().from(visits).where(eq(visits.customerId, customerId));
+    return db.select().from(visits).where(and(eq(visits.customerId, customerId), isNull(visits.deletedAt)));
   }
   async getVisitsByCar(carId: string): Promise<Visit[]> {
-    return db.select().from(visits).where(eq(visits.carId, carId));
+    return db.select().from(visits).where(and(eq(visits.carId, carId), isNull(visits.deletedAt)));
   }
   async createVisit(data: InsertVisit): Promise<Visit> {
     const [result] = await db.insert(visits).values(data).returning();
@@ -161,11 +215,20 @@ export class DatabaseStorage implements IStorage {
   }
   async getVisitsDueToday(): Promise<Visit[]> {
     const today = new Date().toISOString().split("T")[0];
-    const all = await db.select().from(visits);
+    const all = await db.select().from(visits).where(isNull(visits.deletedAt));
     return all.filter(v => v.nextReminderDate <= today && !v.reminded);
   }
   async markVisitReminded(id: string): Promise<void> {
     await db.update(visits).set({ reminded: true }).where(eq(visits.id, id));
+  }
+  async softDeleteVisit(id: string, deletedBy: string): Promise<void> {
+    await db.update(visits).set({ deletedAt: new Date(), deletedBy }).where(eq(visits.id, id));
+  }
+  async getDeletedVisits(): Promise<Visit[]> {
+    return db.select().from(visits).where(isNotNull(visits.deletedAt));
+  }
+  async restoreVisit(id: string): Promise<void> {
+    await db.update(visits).set({ deletedAt: null, deletedBy: null }).where(eq(visits.id, id));
   }
 
   async getSetting(key: string): Promise<string | undefined> {
@@ -201,6 +264,13 @@ export class DatabaseStorage implements IStorage {
   }
   async deleteMessageTemplate(id: string): Promise<void> {
     await db.delete(messageTemplates).where(eq(messageTemplates.id, id));
+  }
+
+  async logActivity(entry: { userId: string; userName: string; action: string; entityType: string; entityId?: string; details?: string }): Promise<void> {
+    await db.insert(activityLog).values(entry);
+  }
+  async getActivityLog(): Promise<ActivityLogEntry[]> {
+    return db.select().from(activityLog);
   }
 }
 
