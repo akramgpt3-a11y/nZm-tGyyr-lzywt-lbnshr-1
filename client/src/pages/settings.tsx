@@ -10,9 +10,10 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { FaCogs, FaPlus, FaTrash, FaEdit, FaWrench, FaSave, FaTimes, FaListUl, FaCarSide, FaMoneyBillAlt } from "react-icons/fa";
+import { FaCogs, FaPlus, FaTrash, FaEdit, FaWrench, FaSave, FaTimes, FaListUl, FaCarSide, FaMoneyBillAlt, FaUsersCog, FaTrophy, FaKey } from "react-icons/fa";
 import { Trash2, X, Plus, GripVertical } from "lucide-react";
-import type { Service, ServiceField, CarType } from "@shared/schema";
+import { useAuth } from "@/lib/auth";
+import type { Service, ServiceField, CarType, User } from "@shared/schema";
 
 const ICON_OPTIONS = [
   { value: "oil-can", label: "زيت" },
@@ -27,6 +28,7 @@ const ICON_OPTIONS = [
 
 export default function SettingsPage() {
   const { toast } = useToast();
+  const { user: currentUser } = useAuth();
   const { data: services, isLoading: loadingS } = useQuery<Service[]>({ queryKey: ["/api/services"] });
   const { data: allFields, isLoading: loadingF } = useQuery<ServiceField[]>({ queryKey: ["/api/service-fields"] });
   const { data: carTypes, isLoading: loadingCT } = useQuery<CarType[]>({ queryKey: ["/api/car-types"] });
@@ -51,6 +53,40 @@ export default function SettingsPage() {
   const [fieldValMax, setFieldValMax] = useState("");
 
   const [newCarType, setNewCarType] = useState("");
+
+  const { data: usersList, isLoading: loadingUsers } = useQuery<User[]>({ queryKey: ["/api/users"] });
+  const [showNewUser, setShowNewUser] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
+  const [userName, setUserName] = useState("");
+  const [userUsername, setUserUsername] = useState("");
+  const [userPassword, setUserPassword] = useState("");
+  const [showResetPassword, setShowResetPassword] = useState<string | null>(null);
+  const [resetPassword, setResetPassword] = useState("");
+
+  const createUserMutation = useMutation({
+    mutationFn: (data: any) => apiRequest("POST", "/api/users", data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "تم", description: "تم إضافة العامل بنجاح" });
+      setShowNewUser(false); setUserName(""); setUserUsername(""); setUserPassword("");
+    },
+    onError: (err: any) => { toast({ title: "خطأ", description: err.message || "حدث خطأ", variant: "destructive" }); },
+  });
+
+  const updateUserMutation = useMutation({
+    mutationFn: ({ id, data }: { id: string; data: any }) => apiRequest("PATCH", `/api/users/${id}`, data),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/users"] });
+      toast({ title: "تم التحديث" });
+      setEditingUserId(null); setUserName(""); setShowResetPassword(null); setResetPassword("");
+    },
+    onError: (err: any) => { toast({ title: "خطأ", description: err.message || "حدث خطأ", variant: "destructive" }); },
+  });
+
+  const toggleUserActiveMutation = useMutation({
+    mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) => apiRequest("PATCH", `/api/users/${id}`, { isActive }),
+    onSuccess: () => { queryClient.invalidateQueries({ queryKey: ["/api/users"] }); },
+  });
 
   const createServiceMutation = useMutation({
     mutationFn: (data: any) => apiRequest("POST", "/api/services", data),
@@ -452,6 +488,118 @@ export default function SettingsPage() {
           })}
         </div>
       )}
+
+      <Card className="animate-slideUp">
+        <CardHeader className="py-3 px-4">
+          <div className="flex items-center justify-between">
+            <CardTitle className="text-sm font-bold flex items-center gap-2" style={{ color: "#004A99" }}>
+              <FaUsersCog className="w-4 h-4" />
+              إدارة المستخدمين
+            </CardTitle>
+            {!showNewUser && !editingUserId && (
+              <Button size="sm" onClick={() => { setShowNewUser(true); setUserName(""); setUserUsername(""); setUserPassword(""); }} className="h-8 text-xs text-white gap-1" style={{ background: "linear-gradient(135deg, #D35400, #E67E22)" }} data-testid="button-add-user">
+                <FaPlus className="w-3 h-3" />
+                إضافة عامل
+              </Button>
+            )}
+          </div>
+        </CardHeader>
+        <CardContent className="px-4 pb-4 space-y-3">
+          {showNewUser && (
+            <div className="p-3 rounded-lg border-2 space-y-3 animate-slideUp" style={{ borderColor: "#D35400" }}>
+              <p className="text-xs font-bold" style={{ color: "#D35400" }}>إضافة عامل جديد</p>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">الاسم</Label>
+                  <Input value={userName} onChange={e => setUserName(e.target.value)} placeholder="اسم العامل" className="h-9" data-testid="input-user-name" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">اسم المستخدم</Label>
+                  <Input value={userUsername} onChange={e => setUserUsername(e.target.value)} placeholder="اسم الدخول" className="h-9" data-testid="input-user-username" />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">كلمة المرور</Label>
+                  <Input type="password" value={userPassword} onChange={e => setUserPassword(e.target.value)} placeholder="كلمة المرور" className="h-9" data-testid="input-user-password" />
+                </div>
+              </div>
+              <div className="flex gap-2">
+                <Button size="sm" onClick={() => createUserMutation.mutate({ username: userUsername.trim(), password: userPassword, name: userName.trim(), role: "worker" })} disabled={!userName.trim() || !userUsername.trim() || !userPassword || createUserMutation.isPending} className="text-white" style={{ background: "#004A99" }} data-testid="button-save-user">
+                  <FaSave className="w-3 h-3 ml-1" />
+                  حفظ
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => { setShowNewUser(false); setUserName(""); setUserUsername(""); setUserPassword(""); }} data-testid="button-cancel-user">إلغاء</Button>
+              </div>
+            </div>
+          )}
+
+          {loadingUsers ? <Skeleton className="h-16 w-full" /> : (
+            <div className="space-y-2">
+              {usersList?.map(u => (
+                <div key={u.id} className={`flex items-center justify-between p-3 rounded-lg border transition-all ${!u.isActive ? "opacity-50 bg-muted/30" : "bg-card"}`} data-testid={`user-row-${u.id}`}>
+                  {editingUserId === u.id ? (
+                    <div className="flex-1 space-y-2">
+                      <div className="flex gap-2 items-end">
+                        <div className="space-y-1 flex-1">
+                          <Label className="text-xs">الاسم</Label>
+                          <Input value={userName} onChange={e => setUserName(e.target.value)} className="h-9" data-testid="input-edit-user-name" />
+                        </div>
+                        <Button size="sm" onClick={() => updateUserMutation.mutate({ id: u.id, data: { name: userName.trim() } })} disabled={!userName.trim() || updateUserMutation.isPending} className="h-9 text-white" style={{ background: "#004A99" }} data-testid="button-update-user">
+                          <FaSave className="w-3 h-3 ml-1" />حفظ
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => { setEditingUserId(null); setUserName(""); }} className="h-9">إلغاء</Button>
+                      </div>
+                      {showResetPassword === u.id && (
+                        <div className="flex gap-2 items-end animate-slideUp">
+                          <div className="space-y-1 flex-1">
+                            <Label className="text-xs">كلمة المرور الجديدة</Label>
+                            <Input type="password" value={resetPassword} onChange={e => setResetPassword(e.target.value)} placeholder="كلمة المرور الجديدة" className="h-9" data-testid="input-reset-password" />
+                          </div>
+                          <Button size="sm" onClick={() => updateUserMutation.mutate({ id: u.id, data: { name: userName.trim(), password: resetPassword } })} disabled={!resetPassword || updateUserMutation.isPending} className="h-9 text-white" style={{ background: "#D35400" }} data-testid="button-save-password">
+                            <FaKey className="w-3 h-3 ml-1" />تغيير
+                          </Button>
+                        </div>
+                      )}
+                      {showResetPassword !== u.id && (
+                        <Button variant="ghost" size="sm" className="h-7 text-xs gap-1" style={{ color: "#D35400" }} onClick={() => { setShowResetPassword(u.id); setResetPassword(""); }} data-testid="button-show-reset-password">
+                          <FaKey className="w-3 h-3" />
+                          تغيير كلمة المرور
+                        </Button>
+                      )}
+                    </div>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: u.role === "admin" ? "linear-gradient(135deg, #D35400, #E67E22)" : "linear-gradient(135deg, #004A99, #2E86C1)" }}>
+                          <FaUsersCog className="w-4 h-4 text-white" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="text-sm font-bold">{u.name}</p>
+                            <Badge className="text-xs" style={{ background: u.role === "admin" ? "#D35400" : "#2E86C1" }}>{u.role === "admin" ? "مدير" : "عامل"}</Badge>
+                          </div>
+                          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <span>@{u.username}</span>
+                            {u.role === "worker" && (
+                              <span className="flex items-center gap-1"><FaTrophy className="w-3 h-3" style={{ color: "#E67E22" }} />{u.points} نقطة</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Switch checked={u.isActive} onCheckedChange={(checked) => toggleUserActiveMutation.mutate({ id: u.id, isActive: checked })} disabled={u.id === currentUser?.id} data-testid={`switch-user-${u.id}`} />
+                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setEditingUserId(u.id); setUserName(u.name); setShowResetPassword(null); setResetPassword(""); }} data-testid={`button-edit-user-${u.id}`}>
+                          <FaEdit className="w-3.5 h-3.5" style={{ color: "#2E86C1" }} />
+                        </Button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              ))}
+              {(!usersList || usersList.length === 0) && <p className="text-sm text-muted-foreground text-center py-4">لا يوجد مستخدمون</p>}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       <Card className="animate-slideUp">
         <CardHeader className="py-3 px-4">
